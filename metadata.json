@@ -1,0 +1,6 @@
+{
+  "name": "Farmacia Franco Valle — Sistema de Gestión",
+  "description": "Sistema integral de gestión farmacéutica con control de inventario, ingreso de productos, facturación y registro de ventas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
