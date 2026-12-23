@@ -106,7 +106,7 @@ html.dark .sheet-scroll::-webkit-scrollbar-thumb {
   }
 }
 
-/* Dedicated Print System (A4 PDF + 80mm / 58mm Thermal Tickets) */
+/* Dedicated Print Container (kept off-screen for direct iframe cloning) */
 .print-only-root {
   display: none;
 }
@@ -116,22 +116,14 @@ html.dark .sheet-scroll::-webkit-scrollbar-thumb {
   margin: 10mm;
 }
 
-@page ticket80 {
-  size: 80mm auto;
-  margin: 3mm;
-}
-
-@page ticket58 {
-  size: 58mm auto;
-  margin: 2mm;
-}
-
 @media print {
   html,
   body,
   #root {
     height: auto !important;
     min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
     overflow: visible !important;
     background: #ffffff !important;
     color: #000000 !important;
@@ -148,17 +140,18 @@ html.dark .sheet-scroll::-webkit-scrollbar-thumb {
     background: #ffffff !important;
     color: #000000 !important;
     width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
 
   .print-page-a4 {
     width: 100% !important;
-    margin: 0 auto !important;
+    margin: 0 !important;
     background: #ffffff !important;
     color: #0f172a !important;
   }
 
   .print-page-ticket80 {
-    page: ticket80;
     width: 74mm !important;
     max-width: 74mm !important;
     margin: 0 auto !important;
@@ -167,7 +160,6 @@ html.dark .sheet-scroll::-webkit-scrollbar-thumb {
   }
 
   .print-page-ticket58 {
-    page: ticket58;
     width: 52mm !important;
     max-width: 52mm !important;
     margin: 0 auto !important;

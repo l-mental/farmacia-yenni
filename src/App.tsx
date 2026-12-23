@@ -35,6 +35,7 @@ import {
   filterSalesByPeriod,
   formatMoney,
 } from './utils/pharmacyMath';
+import { printElementDirectly } from './utils/printHelper';
 
 interface NavItem {
   id: ActiveModule;
@@ -86,6 +87,7 @@ export default function App() {
     kind: 'alerts',
     generatedAt: new Date().toISOString().slice(0, 16),
   });
+  const printRootRef = useRef<HTMLDivElement>(null);
 
   // Centralized Ticket Preview Modal (for POS & Sales Registry)
   const [ticketModal, setTicketModal] = useState<{
@@ -150,15 +152,24 @@ export default function App() {
     return filtered.reduce((acc, s) => acc + s.total, 0);
   }, [store.sales]);
 
-  const triggerPrint = useCallback((job: ActivePrintJob) => {
-    setPrintJob(job);
-    // Double rAF guarantees React commits the print-only DOM before opening print dialog
-    requestAnimationFrame(() => {
+  const triggerPrint = useCallback(
+    (job: ActivePrintJob) => {
+      setPrintJob(job);
+      // Wait for React to commit the active print document, then print its exact node in a clean iframe
       requestAnimationFrame(() => {
-        window.print();
+        requestAnimationFrame(() => {
+          const targetNode = printRootRef.current?.firstElementChild as HTMLElement | null;
+          const format = job.kind === 'alerts' ? 'a4' : job.format;
+          const title =
+            job.kind === 'alerts'
+              ? `Reporte_Alertas_${store.config.nombre}`
+              : `Comprobante_${job.invoiceNumber}_${format}`;
+          printElementDirectly(targetNode, format, title);
+        });
       });
-    });
-  }, []);
+    },
+    [store.config.nombre]
+  );
 
   const handleOpenInvoiceTicket = useCallback(
     (invoiceNumber: number, format: PrintFormat = 'ticket80', bannerText?: string) => {
@@ -631,8 +642,8 @@ export default function App() {
         onClose={() => setTicketModal((prev) => ({ ...prev, open: false }))}
       />
 
-      {/* Dedicated Print-Only Root (strictly outside `.no-print` so ALL printing works!) */}
-      <div className="print-only-root">
+      {/* Dedicated Print-Only Root (cloned cleanly into isolated iframe — zero blank pages) */}
+      <div ref={printRootRef} className="print-only-root" aria-hidden="true">
         {printJob.kind === 'alerts' && (
           <AlertsPrintReport
             config={store.config}
