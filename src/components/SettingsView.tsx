@@ -84,7 +84,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     <div className="max-w-4xl space-y-6">
       <form
         onSubmit={handleSave}
-        className="bg-white border border-slate-200 rounded-xl p-6 space-y-5"
+        className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5"
       >
         <div className="flex items-center justify-between border-b border-slate-200 pb-4">
           <div>
@@ -218,7 +218,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="pt-2 flex justify-end">
           <button
             type="submit"
-            className="px-5 py-2 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg"
+            className="px-5 py-2 text-sm font-semibold text-white bg-[#3f967f] hover:bg-[#2f7a66] rounded-lg"
           >
             Guardar Configuración
           </button>
@@ -226,7 +226,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </form>
 
       {/* Backup & Restore */}
-      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
         <div>
           <h3 className="text-base font-bold text-slate-900">
             Respaldo y Restauración Local

@@ -2,36 +2,105 @@
 
 @layer base {
   :root {
-    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
-    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    --font-display: Arial, Helvetica, sans-serif;
+    --font-sans: Arial, Helvetica, sans-serif;
+    --font-mono: Arial, Helvetica, sans-serif;
+    --color-emerald-brand: #3f967f;
+    --color-emerald-dark: #2f7a66;
+    --color-emerald-deep: #266554;
+    --color-emerald-soft: #e3f2ec;
+    --color-grid-border: #b8d3c9;
+  }
+
+  html, body, #root {
+    height: 100%;
+    font-family: Arial, Helvetica, sans-serif;
   }
 
   body {
-    font-family: var(--font-sans);
+    background-color: #ffffff;
+    color: #111827;
+    overflow: hidden;
   }
 
-  h1, h2, h3, h4, .font-display {
-    font-family: var(--font-display);
+  h1, h2, h3, h4, button, input, select, textarea, table, .font-display, .font-mono {
+    font-family: Arial, Helvetica, sans-serif;
   }
 
-  .font-mono, .tabular-nums {
+  .tabular-nums, .font-mono, td, th {
     font-variant-numeric: tabular-nums;
   }
 }
 
+/* Crisp spreadsheet scrollbars tuned to sage-emerald palette */
+.sheet-scroll {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #7ab3a2 #edf5f2;
+}
+
+.sheet-scroll::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.sheet-scroll::-webkit-scrollbar-track {
+  background: #edf5f2;
+}
+
+.sheet-scroll::-webkit-scrollbar-thumb {
+  background: #7ab3a2;
+  border-radius: 5px;
+  border: 2px solid #edf5f2;
+}
+
+.sheet-scroll::-webkit-scrollbar-thumb:hover {
+  background: #3f967f;
+}
+
+.sidebar-scroll {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+.sidebar-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.25);
+  border-radius: 3px;
+}
+
+/* Spreadsheet cell utility */
+.excel-table th,
+.excel-table td {
+  border: 1px solid #b8d3c9;
+}
+
+.excel-table thead th {
+  border-color: #2f7a66;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 @media print {
-  body {
+  html, body, #root {
+    height: auto !important;
+    overflow: visible !important;
     background: #ffffff !important;
     color: #000000 !important;
   }
 
   .no-print {
     display: none !important;
-  }
-
-  .print-only {
-    display: block !important;
   }
 
   .print-container {
@@ -41,5 +110,6 @@
     margin: 0 !important;
     width: 100% !important;
     max-width: 100% !important;
+    overflow: visible !important;
   }
 }

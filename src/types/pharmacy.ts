@@ -4,7 +4,24 @@ export type ActiveModule =
   | 'inventory'
   | 'entries'
   | 'sales'
+  | 'users'
   | 'settings';
+
+export type UserRole = 'admin' | 'farmaceutico' | 'cajero';
+
+export interface AppUser {
+  id: string;
+  username: string;
+  fullName: string;
+  role: UserRole;
+  active: boolean;
+  salt: string;
+  passwordHash: string;
+  createdAt: string;
+  lastLogin?: string;
+}
+
+export type PublicUser = Omit<AppUser, 'salt' | 'passwordHash'>;
 
 export type PaymentMethod =
   | 'Sin Factura'

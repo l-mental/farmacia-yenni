@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   CheckCircle2,
   FilePlus2,
+  GripVertical,
+  Minus,
   Plus,
   Printer,
   Save,
@@ -20,8 +22,10 @@ import {
   evaluateExpiry,
   formatDateTimeES,
   formatMoney,
+  formatNumber,
   round2,
 } from '../utils/pharmacyMath';
+import { DraggableScrollArea } from './DraggableScrollArea';
 
 interface PosInvoiceViewProps {
   config: PharmacyConfig;
@@ -51,6 +55,8 @@ export const PosInvoiceView: React.FC<PosInvoiceViewProps> = ({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerSearch, setPickerSearch] = useState('');
   const [quickQuery, setQuickQuery] = useState('');
+  const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -90,7 +96,7 @@ export const PosInvoiceView: React.FC<PosInvoiceViewProps> = ({
         item.laboratorio.toLowerCase().includes(q)
       );
     });
-    return list.slice(0, 60);
+    return list.slice(0, 80);
   }, [inventory, pickerSearch]);
 
   const quickSuggestions = useMemo(() => {
@@ -161,6 +167,22 @@ export const PosInvoiceView: React.FC<PosInvoiceViewProps> = ({
     }));
   };
 
+  const handleRowDrop = (targetIdx: number) => {
+    if (draggedIdx === null || draggedIdx === targetIdx) {
+      setDraggedIdx(null);
+      setDragOverIdx(null);
+      return;
+    }
+    onUpdateDraft((prev) => {
+      const copy = [...prev.items];
+      const [moved] = copy.splice(draggedIdx, 1);
+      copy.splice(targetIdx, 0, moved);
+      return { ...prev, items: copy };
+    });
+    setDraggedIdx(null);
+    setDragOverIdx(null);
+  };
+
   const handleSave = () => {
     const res = onSaveSale();
     if (res.ok) {
@@ -176,114 +198,105 @@ export const PosInvoiceView: React.FC<PosInvoiceViewProps> = ({
     }
   };
 
-  const handlePrint = () => {
-    window.print();
-  };
-
   return (
-    <div className="space-y-6">
-      {/* Top Action Toolbar (hidden on print) */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-4 bg-white border border-slate-200 rounded-xl px-5 py-3.5">
-        <div className="flex items-center gap-3 flex-1 min-w-[260px] max-w-lg relative">
-          <Search className="w-4 h-4 text-slate-400 shrink-0" />
+    <div className="flex flex-col gap-3">
+      {/* Top Action Bar matching classic pharmacy workflow */}
+      <div className="no-print flex flex-wrap items-center justify-between gap-3 bg-[#edf6f2] border border-[#b8d3c9] px-3 py-2">
+        <div className="flex items-center gap-2 flex-1 min-w-[240px] max-w-md relative bg-white border border-[#9fc4b7] px-2.5 py-1.5">
+          <Search className="w-3.5 h-3.5 text-[#3f967f] shrink-0" />
           <input
             type="text"
             value={quickQuery}
             onChange={(e) => setQuickQuery(e.target.value)}
-            placeholder="Agregar rápido por código, nombre comercial o genérico..."
-            className="w-full text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+            placeholder="Agregar rápido por código o producto..."
+            className="w-full text-[13px] text-slate-900 bg-transparent focus:outline-none"
           />
           {quickSuggestions.length > 0 && (
-            <div className="absolute left-0 right-0 top-full mt-2 bg-white border border-slate-200 rounded-xl shadow-lg z-30 divide-y divide-slate-100 max-h-72 overflow-y-auto">
-              {quickSuggestions.map((item) => {
-                const isOut = item.disponible <= 0;
-                return (
-                  <button
-                    key={item.codigo}
-                    type="button"
-                    onClick={() => {
-                      addProductToCart(item);
-                      setQuickQuery('');
-                    }}
-                    className="w-full px-4 py-2.5 text-left hover:bg-teal-50/70 flex items-center justify-between gap-4 transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-medium text-teal-700">
-                          {item.codigo}
-                        </span>
-                        <span className="text-sm font-medium text-slate-900 truncate">
-                          {item.nombreComercial}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500">
-                        {item.laboratorio} · {item.presentacion} · Disp:{' '}
-                        <span
-                          className={
-                            isOut
-                              ? 'text-red-600 font-medium'
-                              : 'text-slate-700 font-medium'
-                          }
-                        >
-                          {item.disponible}
-                        </span>
-                      </p>
+            <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-[#3f967f] shadow-xl z-40 divide-y divide-[#d4e7df] max-h-72 overflow-y-auto sheet-scroll">
+              {quickSuggestions.map((item) => (
+                <button
+                  key={item.codigo}
+                  type="button"
+                  onClick={() => {
+                    addProductToCart(item);
+                    setQuickQuery('');
+                  }}
+                  className="w-full px-3 py-2 text-left hover:bg-[#e3f2ec] flex items-center justify-between gap-3 cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-bold text-white bg-[#3f967f] px-1.5 py-0.5">
+                        {item.codigo}
+                      </span>
+                      <span className="text-[12px] font-bold text-slate-900 truncate">
+                        {item.nombreComercial}
+                      </span>
                     </div>
-                    <span className="font-mono text-sm font-semibold text-slate-900 shrink-0">
-                      {formatMoney(item.precioVenta, config.moneda)}
-                    </span>
-                  </button>
-                );
-              })}
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      {item.laboratorio} · Disp:{' '}
+                      <strong
+                        className={
+                          item.disponible <= 0 ? 'text-red-600' : 'text-slate-800'
+                        }
+                      >
+                        {item.disponible}
+                      </strong>
+                    </p>
+                  </div>
+                  <span className="text-[12px] font-bold text-slate-900 shrink-0">
+                    {formatMoney(item.precioVenta, config.moneda)}
+                  </span>
+                </button>
+              ))}
             </div>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setPickerOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-bold text-[#1f5e4d] bg-white hover:bg-[#dff1ea] border border-[#9fc4b7] cursor-pointer whitespace-nowrap"
           >
-            <Plus className="w-4 h-4" />
-            Agregar Productos
-          </button>
-          <button
-            type="button"
-            onClick={onNewInvoice}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
-          >
-            <FilePlus2 className="w-4 h-4" />
-            Nueva Factura
-          </button>
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
-          >
-            <Printer className="w-4 h-4" />
+            <Printer className="w-3.5 h-3.5" />
             Imprimir
           </button>
           <button
             type="button"
-            onClick={handleSave}
-            className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            onClick={onNewInvoice}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-bold text-[#1f5e4d] bg-white hover:bg-[#dff1ea] border border-[#9fc4b7] cursor-pointer whitespace-nowrap"
           >
-            <Save className="w-4 h-4" />
-            Guardar Venta
+            <FilePlus2 className="w-3.5 h-3.5" />
+            Nueva factura
+          </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-bold text-white bg-[#2f7a66] hover:bg-[#236151] border border-[#236151] cursor-pointer whitespace-nowrap"
+          >
+            <Save className="w-3.5 h-3.5" />
+            Guardar venta
+          </button>
+          <button
+            type="button"
+            onClick={() => setPickerOpen(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 text-[12px] font-bold uppercase text-white bg-[#3f967f] hover:bg-[#2f7a66] border border-[#2f7a66] shadow-sm cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="w-4 h-4" />
+            Agregar Productos
           </button>
         </div>
       </div>
 
       {feedback && (
         <div
-          className={`no-print flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-sm ${
+          className={`no-print flex items-center justify-between gap-3 px-3.5 py-2 border text-[13px] ${
             feedback.type === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-red-50 border-red-200 text-red-800'
+              ? 'bg-[#e3f5e8] border-[#6ec837] text-[#1a5228]'
+              : 'bg-red-50 border-red-400 text-red-800'
           }`}
         >
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             {feedback.type === 'success' ? (
               <CheckCircle2 className="w-4 h-4 shrink-0" />
             ) : (
@@ -294,163 +307,212 @@ export const PosInvoiceView: React.FC<PosInvoiceViewProps> = ({
           <button
             type="button"
             onClick={() => setFeedback(null)}
-            className="p-1 hover:opacity-70"
-            aria-label="Cerrar notificación"
+            className="p-0.5 hover:opacity-70 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
-      {/* Printable Invoice Surface */}
-      <div className="print-container bg-white border border-slate-200 rounded-xl overflow-hidden">
-        {/* Invoice Header */}
-        <div className="p-6 border-b border-slate-200 grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-5 space-y-1">
-            <h2 className="text-lg font-bold text-slate-900">{config.nombre}</h2>
-            <p className="text-xs text-slate-600">
-              <span className="font-semibold text-slate-700">Dirección:</span>{' '}
-              {config.direccion}
-            </p>
-            <p className="text-xs text-slate-600">
-              <span className="font-semibold text-slate-700">Teléfono:</span>{' '}
-              <span className="font-mono">{config.telefono}</span>
-            </p>
-            <p className="text-xs text-slate-600">
-              <span className="font-semibold text-slate-700">NIT:</span>{' '}
-              <span className="font-mono">{config.nit}</span>
-            </p>
+      {/* Printable Invoice Sheet Matching Screenshot 2 */}
+      <div className="print-container bg-white border border-[#9fc4b7] p-4 sm:p-5 space-y-3">
+        {/* Top Metadata Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div className="lg:col-span-5 text-[#2c7a64] space-y-0.5 text-[13px] font-bold">
+            <p>C. Dirección: {config.direccion}</p>
+            <p>Teléfono: {config.telefono}</p>
+            <p>NIT: {config.nit}</p>
           </div>
 
-          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-            <div className="flex items-center justify-between border border-slate-200 rounded-lg px-3 py-2 bg-slate-50/70">
-              <span className="text-xs font-semibold text-slate-600">FACTURA Nº</span>
-              <div className="flex items-center gap-2 font-mono font-bold text-slate-900">
-                <span className="text-xs text-slate-400">Serie {draft.serie}</span>
-                <span>{draft.numFactura}</span>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between border border-slate-200 rounded-lg px-3 py-2 bg-slate-50/70">
-              <span className="text-xs font-semibold text-slate-600">FECHA</span>
-              <input
-                type="datetime-local"
-                value={draft.fecha}
-                onChange={(e) =>
-                  onUpdateDraft((prev) => ({ ...prev, fecha: e.target.value }))
-                }
-                className="font-mono text-xs font-medium text-slate-900 bg-transparent focus:outline-none text-right"
-              />
-            </div>
-
-            <div className="flex items-center gap-2 border border-slate-200 rounded-lg px-3 py-1.5">
-              <label className="text-xs font-semibold text-slate-600 shrink-0">
-                Cliente:
-              </label>
-              <input
-                type="text"
-                value={draft.cliente}
-                onChange={(e) =>
-                  onUpdateDraft((prev) => ({ ...prev, cliente: e.target.value }))
-                }
-                placeholder="Nombre del cliente / S/N"
-                className="w-full text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
-              />
-            </div>
-
-            <div className="flex items-center gap-2 border border-slate-200 rounded-lg px-3 py-1.5">
-              <label className="text-xs font-semibold text-slate-600 shrink-0">
-                C.I./NIT:
-              </label>
-              <input
-                type="text"
-                value={draft.ciNit}
-                onChange={(e) =>
-                  onUpdateDraft((prev) => ({ ...prev, ciNit: e.target.value }))
-                }
-                placeholder="0"
-                className="w-full font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
-              />
-            </div>
-
-            <div className="flex items-center gap-2 border border-slate-200 rounded-lg px-3 py-1.5">
-              <label className="text-xs font-semibold text-slate-600 shrink-0">
-                Forma Pago:
-              </label>
-              <select
-                value={draft.formaPago}
-                onChange={(e) =>
-                  onUpdateDraft((prev) => ({
-                    ...prev,
-                    formaPago: e.target.value as PaymentMethod,
-                  }))
-                }
-                className="w-full text-sm text-slate-900 bg-transparent focus:outline-none"
-              >
-                {PAYMENT_METHODS.map((method) => (
-                  <option key={method} value={method}>
-                    {method}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex items-center gap-2 border border-slate-200 rounded-lg px-3 py-1.5">
-              <label className="text-xs font-semibold text-slate-600 shrink-0">
-                Personal:
-              </label>
-              <select
-                value={draft.personal}
-                onChange={(e) =>
-                  onUpdateDraft((prev) => ({ ...prev, personal: e.target.value }))
-                }
-                className="w-full text-sm text-slate-900 bg-transparent focus:outline-none"
-              >
-                {config.personalList.map((person) => (
-                  <option key={person} value={person}>
-                    {person}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div className="lg:col-span-7">
+            <table className="excel-table w-full text-[13px] border-collapse">
+              <tbody>
+                <tr>
+                  <td className="bg-[#e3f2ec] font-bold text-[#1f5e4d] px-2.5 py-1 w-32">
+                    FACTURA Nº:
+                  </td>
+                  <td className="px-2.5 py-1 bg-white font-bold text-slate-900">
+                    <span className="text-slate-400 font-normal mr-4">
+                      {draft.serie}
+                    </span>
+                    <span className="text-[15px]">{draft.numFactura}</span>
+                  </td>
+                  <td className="bg-[#e3f2ec] font-bold text-[#1f5e4d] px-2.5 py-1 w-20">
+                    FECHA:
+                  </td>
+                  <td className="px-2 py-0.5 bg-white w-44">
+                    <input
+                      type="datetime-local"
+                      value={draft.fecha}
+                      onChange={(e) =>
+                        onUpdateDraft((prev) => ({
+                          ...prev,
+                          fecha: e.target.value,
+                        }))
+                      }
+                      className="w-full text-[12px] font-bold text-slate-900 text-right bg-transparent focus:outline-none"
+                    />
+                  </td>
+                </tr>
+                <tr>
+                  <td className="bg-[#e3f2ec] font-bold text-[#1f5e4d] px-2.5 py-1">
+                    Cliente:
+                  </td>
+                  <td colSpan={3} className="px-2.5 py-0.5 bg-white">
+                    <input
+                      type="text"
+                      value={draft.cliente}
+                      onChange={(e) =>
+                        onUpdateDraft((prev) => ({
+                          ...prev,
+                          cliente: e.target.value,
+                        }))
+                      }
+                      placeholder="Nombre del cliente / S/N"
+                      className="w-full text-[13px] text-slate-900 bg-transparent focus:outline-none"
+                    />
+                  </td>
+                </tr>
+                <tr>
+                  <td className="bg-[#e3f2ec] font-bold text-[#1f5e4d] px-2.5 py-1">
+                    C.I./Nit:
+                  </td>
+                  <td className="px-2.5 py-0.5 bg-white">
+                    <input
+                      type="text"
+                      value={draft.ciNit}
+                      onChange={(e) =>
+                        onUpdateDraft((prev) => ({
+                          ...prev,
+                          ciNit: e.target.value,
+                        }))
+                      }
+                      placeholder="0"
+                      className="w-full text-[13px] text-slate-900 bg-transparent focus:outline-none"
+                    />
+                  </td>
+                  <td className="bg-[#e3f2ec] font-bold text-[#1f5e4d] px-2.5 py-1">
+                    Tel.:
+                  </td>
+                  <td className="px-2.5 py-0.5 bg-white">
+                    <input
+                      type="text"
+                      value={draft.telefono}
+                      onChange={(e) =>
+                        onUpdateDraft((prev) => ({
+                          ...prev,
+                          telefono: e.target.value,
+                        }))
+                      }
+                      placeholder="Opcional"
+                      className="w-full text-[13px] text-slate-900 bg-transparent focus:outline-none"
+                    />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
 
-        {/* Invoice Line Items Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-teal-800 text-white text-xs font-semibold">
-                <th className="py-2.5 px-3 w-10 text-center">#</th>
-                <th className="py-2.5 px-3 w-24">Código</th>
-                <th className="py-2.5 px-3">Producto / Nombre Comercial</th>
-                <th className="py-2.5 px-3 w-28 text-right">Cantidad</th>
-                <th className="py-2.5 px-3 w-32 text-right">Prec. Unid.</th>
-                <th className="py-2.5 px-3 w-32 text-right">Total Producto</th>
-                <th className="py-2.5 px-3 w-28 text-right bg-slate-900">
-                  Sobrante
+        {/* Classic Emerald Control Strip */}
+        <div className="bg-[#3f967f] h-3 w-full" />
+        <table className="excel-table w-full text-[13px] border-collapse">
+          <tbody>
+            <tr>
+              <td className="bg-[#e3f2ec] px-2.5 py-1 text-right font-bold text-slate-800 w-24">
+                <div className="flex items-center justify-end gap-1">
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={draft.descuentoPorc}
+                    onChange={(e) =>
+                      onUpdateDraft((prev) => ({
+                        ...prev,
+                        descuentoPorc: Math.min(
+                          100,
+                          Math.max(0, Number(e.target.value) || 0)
+                        ),
+                      }))
+                    }
+                    className="w-12 text-right bg-white border border-[#9fc4b7] px-1 py-0.5 text-[12px]"
+                  />
+                  <span>%</span>
+                </div>
+              </td>
+              <td className="bg-[#e3f2ec] font-bold text-[#1f5e4d] px-3 py-1 w-32">
+                Forma Pago:
+              </td>
+              <td className="bg-white px-2.5 py-1">
+                <select
+                  value={draft.formaPago}
+                  onChange={(e) =>
+                    onUpdateDraft((prev) => ({
+                      ...prev,
+                      formaPago: e.target.value as PaymentMethod,
+                    }))
+                  }
+                  className="w-full bg-transparent text-[13px] text-slate-900 focus:outline-none"
+                >
+                  {PAYMENT_METHODS.map((method) => (
+                    <option key={method} value={method}>
+                      {method}
+                    </option>
+                  ))}
+                </select>
+              </td>
+              <td className="bg-[#e3f2ec] font-bold text-[#1f5e4d] px-3 py-1 w-24">
+                Personal:
+              </td>
+              <td className="bg-white px-2.5 py-1 w-56">
+                <select
+                  value={draft.personal}
+                  onChange={(e) =>
+                    onUpdateDraft((prev) => ({
+                      ...prev,
+                      personal: e.target.value,
+                    }))
+                  }
+                  className="w-full bg-transparent text-[13px] text-slate-900 focus:outline-none"
+                >
+                  {Array.from(new Set([draft.personal, ...config.personalList]))
+                    .filter(Boolean)
+                    .map((person) => (
+                      <option key={person} value={person}>
+                        {person}
+                      </option>
+                    ))}
+                </select>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        {/* Invoice Items Spreadsheet with Drag-to-Reorder */}
+        <DraggableScrollArea maxHeightClass="max-h-[460px]">
+          <table className="excel-table w-full text-left border-collapse text-[13px]">
+            <thead className="sticky top-0 z-10">
+              <tr className="bg-[#3f967f] text-white font-bold text-[12px]">
+                <th className="py-1.5 px-1.5 w-12 text-center">#</th>
+                <th className="py-1.5 px-2 w-20 text-center">Código</th>
+                <th className="py-1.5 px-3 min-w-[260px]">Producto</th>
+                <th className="py-1.5 px-2 w-32 text-right">Cantidad</th>
+                <th className="py-1.5 px-2 w-28 text-right">Precio Unid.</th>
+                <th className="py-1.5 px-2 w-28 text-right">total Producto</th>
+                <th className="py-1.5 px-2 w-24 text-right bg-[#111827] text-white border-[#111827]">
+                  SOBRANTE
                 </th>
-                <th className="no-print py-2.5 px-3 w-14 text-center">Acción</th>
+                <th className="no-print py-1.5 px-1.5 w-10 text-center">×</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 text-sm">
+            <tbody>
               {draft.items.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 px-6 text-center">
-                    <p className="text-sm font-medium text-slate-700">
-                      La factura está vacía
-                    </p>
-                    <p className="text-xs text-slate-500 mt-1 mb-4">
-                      Use el buscador superior o el botón Agregar Productos para añadir medicamentos.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setPickerOpen(true)}
-                      className="no-print inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors"
-                    >
-                      <Plus className="w-4 h-4" />
-                      Agregar Productos
-                    </button>
+                  <td
+                    colSpan={8}
+                    className="py-12 text-center text-sm text-slate-500 bg-white"
+                  >
+                    Factura vacía. Use <strong>Agregar Productos</strong> o el buscador superior.
                   </td>
                 </tr>
               ) : (
@@ -460,43 +522,84 @@ export const PosInvoiceView: React.FC<PosInvoiceViewProps> = ({
                   const sobrante = currentStock - item.cantidad;
                   const lineTotal = round2(item.cantidad * item.precUnit);
                   const isOverStock = sobrante < 0;
+                  const isDragTarget = dragOverIdx === idx && draggedIdx !== idx;
 
                   return (
                     <tr
                       key={item.codigo}
-                      className="hover:bg-slate-50/80 transition-colors"
+                      draggable
+                      onDragStart={() => setDraggedIdx(idx)}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setDragOverIdx(idx);
+                      }}
+                      onDrop={() => handleRowDrop(idx)}
+                      onDragEnd={() => {
+                        setDraggedIdx(null);
+                        setDragOverIdx(null);
+                      }}
+                      className={`bg-white hover:bg-[#f1f9f6] ${
+                        isDragTarget ? 'outline-2 outline-[#3f967f]' : ''
+                      } ${draggedIdx === idx ? 'opacity-50' : ''}`}
                     >
-                      <td className="py-2 px-3 text-center font-mono text-xs text-slate-500">
-                        {idx + 1}
+                      <td
+                        className="py-1 px-1.5 text-center text-slate-500 cursor-grab active:cursor-grabbing whitespace-nowrap"
+                        title="Arrastrar para reordenar fila"
+                      >
+                        <span className="inline-flex items-center gap-0.5">
+                          <GripVertical className="no-print w-3.5 h-3.5 text-slate-400" />
+                          <span>{idx + 1}</span>
+                        </span>
                       </td>
-                      <td className="py-2 px-3 font-mono text-xs font-medium text-teal-800">
+                      <td className="py-1 px-2 text-center text-slate-900 font-bold">
                         {item.codigo}
                       </td>
-                      <td className="py-2 px-3">
-                        <div className="font-medium text-slate-900">
-                          {item.nombreComercial}
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          {item.presentacion}
-                          {inv?.laboratorio ? ` · ${inv.laboratorio}` : ''}
+                      <td className="py-1 px-3 text-slate-900">
+                        <span>{item.nombreComercial}</span>
+                        {isOverStock && (
+                          <span className="ml-2 text-[11px] font-bold text-red-600">
+                            (Stock disp: {currentStock})
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-1 px-1.5 text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateItemQty(item.codigo, item.cantidad - 1)
+                            }
+                            className="no-print w-6 h-6 flex items-center justify-center border border-[#9fc4b7] bg-[#edf6f2] hover:bg-[#d2eae0] text-[#1f5e4d] cursor-pointer"
+                            aria-label="Restar"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <input
+                            type="number"
+                            min={1}
+                            value={item.cantidad}
+                            onChange={(e) =>
+                              updateItemQty(item.codigo, Number(e.target.value))
+                            }
+                            className={`w-14 px-1 py-0.5 text-right border text-[13px] ${
+                              isOverStock
+                                ? 'border-red-500 bg-red-50 text-red-700 font-bold'
+                                : 'border-[#b8d3c9] bg-white text-slate-900'
+                            }`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateItemQty(item.codigo, item.cantidad + 1)
+                            }
+                            className="no-print w-6 h-6 flex items-center justify-center border border-[#9fc4b7] bg-[#edf6f2] hover:bg-[#d2eae0] text-[#1f5e4d] cursor-pointer"
+                            aria-label="Sumar"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
                         </div>
                       </td>
-                      <td className="py-2 px-3 text-right">
-                        <input
-                          type="number"
-                          min={1}
-                          value={item.cantidad}
-                          onChange={(e) =>
-                            updateItemQty(item.codigo, Number(e.target.value))
-                          }
-                          className={`w-20 px-2 py-1 text-right font-mono text-sm border rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/20 ${
-                            isOverStock
-                              ? 'border-red-400 bg-red-50 text-red-700'
-                              : 'border-slate-200 bg-white text-slate-900'
-                          }`}
-                        />
-                      </td>
-                      <td className="py-2 px-3 text-right">
+                      <td className="py-1 px-1.5 text-right">
                         <input
                           type="number"
                           min={0}
@@ -505,32 +608,29 @@ export const PosInvoiceView: React.FC<PosInvoiceViewProps> = ({
                           onChange={(e) =>
                             updateItemPrice(item.codigo, Number(e.target.value))
                           }
-                          className="w-24 px-2 py-1 text-right font-mono text-sm border border-slate-200 rounded-md bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                          className="w-20 px-1.5 py-0.5 text-right border border-[#b8d3c9] bg-white text-[13px]"
                         />
                       </td>
-                      <td className="py-2 px-3 text-right font-mono font-semibold text-slate-900">
-                        {lineTotal.toLocaleString('es-BO', {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}
+                      <td className="py-1 px-2 text-right text-slate-900 font-bold">
+                        {formatNumber(lineTotal, lineTotal % 1 === 0 ? 0 : 2)}
                       </td>
                       <td
-                        className={`py-2 px-3 text-right font-mono font-semibold ${
+                        className={`py-1 px-2 text-right font-bold ${
                           isOverStock
-                            ? 'bg-red-100 text-red-800'
-                            : 'bg-amber-100/90 text-slate-900'
+                            ? 'bg-[#ff1a1a] text-white'
+                            : 'bg-[#ffff66] text-slate-900'
                         }`}
                       >
                         {sobrante}
                       </td>
-                      <td className="no-print py-2 px-3 text-center">
+                      <td className="no-print py-1 px-1 text-center">
                         <button
                           type="button"
                           onClick={() => removeItem(item.codigo)}
-                          className="p-1.5 text-slate-400 hover:text-red-600 rounded-md hover:bg-red-50 transition-colors"
-                          title="Quitar producto"
+                          className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                          title="Quitar"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </td>
                     </tr>
@@ -539,179 +639,139 @@ export const PosInvoiceView: React.FC<PosInvoiceViewProps> = ({
               )}
             </tbody>
           </table>
-        </div>
+        </DraggableScrollArea>
 
-        {/* Totals Footer */}
-        <div className="p-6 border-t border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-end justify-between gap-6">
-          <div className="text-xs text-slate-500 space-y-1">
-            <p>
-              Fecha de emisión:{' '}
-              <span className="font-mono text-slate-700">
-                {formatDateTimeES(draft.fecha)}
-              </span>
+        {/* Bottom Classic Totals Block */}
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pt-1">
+          <div className="text-[12px] text-slate-600 space-y-0.5">
+            <p className="font-bold text-[#2c7a64]">
+              Emisión: {formatDateTimeES(draft.fecha)} · Personal: {draft.personal}
             </p>
             <p>
-              Ítems en factura:{' '}
-              <span className="font-mono font-medium text-slate-700">
-                {draft.items.length}
-              </span>{' '}
-              · Unidades totales:{' '}
-              <span className="font-mono font-medium text-slate-700">
+              Ítems: <strong>{draft.items.length}</strong> · Unidades:{' '}
+              <strong>
                 {draft.items.reduce((acc, i) => acc + i.cantidad, 0)}
-              </span>
+              </strong>{' '}
+              · Arrastre el ícono ⋮⋮ para reordenar filas.
             </p>
           </div>
 
-          <div className="w-full sm:w-80 border border-slate-200 rounded-lg overflow-hidden bg-white">
-            <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 text-sm">
-              <span className="font-semibold text-slate-600">SUB. TOTAL</span>
-              <span className="font-mono font-semibold text-slate-900">
-                {formatMoney(subtotal, config.moneda)}
-              </span>
-            </div>
-            <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 text-sm">
-              <div className="flex items-center gap-2">
-                <span className="font-semibold text-slate-600">D%</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={draft.descuentoPorc}
-                  onChange={(e) =>
-                    onUpdateDraft((prev) => ({
-                      ...prev,
-                      descuentoPorc: Math.min(
-                        100,
-                        Math.max(0, Number(e.target.value) || 0)
-                      ),
-                    }))
-                  }
-                  className="w-16 px-2 py-0.5 text-right font-mono text-xs border border-slate-200 rounded bg-slate-50 text-slate-900"
-                />
-                <span className="text-xs text-slate-500">%</span>
-              </div>
-              <span className="font-mono text-slate-700">
-                -{formatMoney(discountAmount, config.moneda)}
-              </span>
-            </div>
-            <div className="flex items-center justify-between px-4 py-2.5 bg-teal-800 text-white">
-              <span className="text-sm font-bold">TOTAL</span>
-              <span className="font-mono text-lg font-bold">
-                {formatMoney(total, config.moneda)}
-              </span>
-            </div>
-          </div>
+          <table className="excel-table w-full sm:w-72 border-collapse text-[13px]">
+            <tbody>
+              <tr>
+                <td className="bg-[#3f967f] text-white font-bold px-3 py-1.5 w-32">
+                  SUB. TOTAL
+                </td>
+                <td className="bg-white text-right font-bold text-slate-900 px-3 py-1.5">
+                  {formatNumber(subtotal, subtotal % 1 === 0 ? 0 : 2)}
+                </td>
+              </tr>
+              <tr>
+                <td className="bg-[#3f967f] text-white font-bold px-3 py-1.5">
+                  D%:
+                </td>
+                <td className="bg-white text-right font-bold text-slate-900 px-3 py-1.5">
+                  {formatNumber(discountAmount, discountAmount % 1 === 0 ? 0 : 2)}
+                </td>
+              </tr>
+              <tr>
+                <td className="bg-[#3f967f] text-white font-bold px-3 py-1.5">
+                  TOTAL:
+                </td>
+                <td className="bg-[#c9e8dc] text-right font-bold text-slate-900 text-[15px] px-3 py-1.5">
+                  {formatNumber(total, 1)}
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
 
       {/* Product Picker Modal */}
       {pickerOpen && (
         <div className="no-print fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden shadow-xl">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">
-                  Agregar Productos a Factura #{draft.numFactura}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Seleccione un medicamento o insumo del inventario disponible.
-                </p>
-              </div>
+          <div className="bg-white border border-[#9fc4b7] w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-5 py-3 bg-[#3f967f] text-white flex items-center justify-between">
+              <h3 className="text-sm font-bold uppercase">
+                Agregar Productos — Factura Nº {draft.numFactura}
+              </h3>
               <button
                 type="button"
                 onClick={() => setPickerOpen(false)}
-                className="p-2 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100"
+                className="p-1 text-white/80 hover:text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-4 border-b border-slate-200 bg-slate-50">
-              <div className="flex items-center gap-2.5 bg-white border border-slate-200 rounded-lg px-3.5 py-2">
-                <Search className="w-4 h-4 text-slate-400" />
+            <div className="p-3 border-b border-[#b8d3c9] bg-[#edf6f2]">
+              <div className="flex items-center gap-2 bg-white border border-[#9fc4b7] px-3 py-1.5">
+                <Search className="w-4 h-4 text-[#3f967f]" />
                 <input
                   type="text"
                   autoFocus
                   value={pickerSearch}
                   onChange={(e) => setPickerSearch(e.target.value)}
                   placeholder="Buscar por código, nombre comercial, genérico o laboratorio..."
-                  className="w-full text-sm text-slate-900 focus:outline-none"
+                  className="w-full text-[13px] text-slate-900 focus:outline-none"
                 />
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto">
-              <table className="w-full text-left border-collapse">
-                <thead className="sticky top-0 bg-slate-100 text-xs font-semibold text-slate-600 border-b border-slate-200">
+            <DraggableScrollArea maxHeightClass="flex-1 min-h-0">
+              <table className="excel-table w-full text-left border-collapse text-[12px]">
+                <thead className="sticky top-0 z-10 bg-[#3f967f] text-white font-bold uppercase text-[11px]">
                   <tr>
-                    <th className="py-2.5 px-4">Código</th>
-                    <th className="py-2.5 px-4">Nombre Comercial</th>
-                    <th className="py-2.5 px-4">Laboratorio</th>
-                    <th className="py-2.5 px-4 text-right">Disponible</th>
-                    <th className="py-2.5 px-4">Vencimiento</th>
-                    <th className="py-2.5 px-4 text-right">Precio</th>
-                    <th className="py-2.5 px-4 text-right">Acción</th>
+                    <th className="py-2 px-2 text-center">Código</th>
+                    <th className="py-2 px-2.5">Nombre Comercial</th>
+                    <th className="py-2 px-2">Laboratorio</th>
+                    <th className="py-2 px-2 text-right">Disp.</th>
+                    <th className="py-2 px-2 text-center">Vencimiento</th>
+                    <th className="py-2 px-2 text-right">Precio</th>
+                    <th className="py-2 px-2 text-center">Acción</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
+                <tbody>
                   {filteredCatalog.map((item) => {
                     const expiry = evaluateExpiry(item.fecVenc);
                     const inCart = draft.items.find((c) => c.codigo === item.codigo);
                     return (
-                      <tr
-                        key={item.codigo}
-                        className="hover:bg-slate-50 transition-colors"
-                      >
-                        <td className="py-2.5 px-4 font-mono text-xs text-teal-800 font-medium">
+                      <tr key={item.codigo} className="bg-white hover:bg-[#f1f9f6]">
+                        <td className="py-1.5 px-2 text-center font-bold text-white bg-[#3f967f]">
                           {item.codigo}
                         </td>
-                        <td className="py-2.5 px-4">
-                          <div className="font-medium text-slate-900">
-                            {item.nombreComercial}
-                          </div>
-                          <div className="text-xs text-slate-500">
-                            {item.nombreGenerico || item.presentacion}
-                          </div>
+                        <td className="py-1.5 px-2.5 text-slate-900">
+                          {item.nombreComercial}
                         </td>
-                        <td className="py-2.5 px-4 text-xs text-slate-600">
+                        <td className="py-1.5 px-2 text-slate-700">
                           {item.laboratorio}
                         </td>
-                        <td
-                          className={`py-2.5 px-4 text-right font-mono font-semibold ${
-                            item.disponible <= 0
-                              ? 'text-red-600'
-                              : item.disponible <= item.min
-                              ? 'text-amber-600'
-                              : 'text-slate-900'
-                          }`}
-                        >
+                        <td className="py-1.5 px-2 text-right font-bold bg-[#ffc000] text-slate-900">
                           {item.disponible}
                         </td>
-                        <td className="py-2.5 px-4 text-xs">
-                          <span
-                            className={
-                              expiry.status === 'expired'
-                                ? 'text-red-600 font-medium'
-                                : expiry.status === 'expiring_soon'
-                                ? 'text-amber-700 font-medium'
-                                : 'text-slate-600'
-                            }
-                          >
-                            {expiry.label}
-                          </span>
+                        <td
+                          className={`py-1.5 px-2 text-center font-bold text-[11px] ${
+                            expiry.status === 'expired' || expiry.status === 'no_date'
+                              ? 'bg-[#ff1a1a] text-white'
+                              : expiry.status === 'expiring_soon'
+                              ? 'bg-[#ffe600] text-slate-900'
+                              : 'bg-[#73cf38] text-slate-900'
+                          }`}
+                        >
+                          {expiry.label}
                         </td>
-                        <td className="py-2.5 px-4 text-right font-mono font-semibold text-slate-900">
-                          {formatMoney(item.precioVenta, config.moneda)}
+                        <td className="py-1.5 px-2 text-right font-bold bg-[#ffff7a] text-slate-900">
+                          {formatNumber(item.precioVenta, item.precioVenta % 1 === 0 ? 0 : 2)}
                         </td>
-                        <td className="py-2.5 px-4 text-right">
+                        <td className="py-1.5 px-2 text-center">
                           <button
                             type="button"
                             disabled={item.disponible <= 0}
                             onClick={() => addProductToCart(item)}
-                            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                            className={`px-3 py-1 text-[11px] font-bold whitespace-nowrap ${
                               item.disponible <= 0
-                                ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                                : 'bg-teal-700 text-white hover:bg-teal-800'
+                                ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                                : 'bg-[#3f967f] text-white hover:bg-[#2f7a66] cursor-pointer'
                             }`}
                           >
                             {inCart ? `+1 (${inCart.cantidad})` : 'Agregar'}
@@ -722,7 +782,7 @@ export const PosInvoiceView: React.FC<PosInvoiceViewProps> = ({
                   })}
                 </tbody>
               </table>
-            </div>
+            </DraggableScrollArea>
           </div>
         </div>
       )}

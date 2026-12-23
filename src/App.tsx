@@ -2,60 +2,104 @@ import React, { useState } from 'react';
 import {
   ClipboardList,
   Home,
+  LogOut,
   Menu,
   Package,
   PackagePlus,
   Receipt,
   Settings,
   ShoppingCart,
+  Users,
   X,
 } from 'lucide-react';
 import { DashboardView } from './components/DashboardView';
 import { InventoryView } from './components/InventoryView';
+import { LoginView } from './components/LoginView';
 import { PosInvoiceView } from './components/PosInvoiceView';
 import { ProductEntriesView } from './components/ProductEntriesView';
 import { SalesRegistryView } from './components/SalesRegistryView';
 import { SettingsView } from './components/SettingsView';
+import { UsersView } from './components/UsersView';
 import { usePharmacyStore } from './hooks/usePharmacyStore';
 import { ActiveModule } from './types/pharmacy';
+import {
+  canAccessModule,
+  canEditInventory,
+  getInitials,
+  ROLE_LABELS,
+} from './utils/auth';
 
 interface NavItem {
   id: ActiveModule;
   label: string;
   title: string;
+  group: 'operacion' | 'gestion';
   icon: React.ComponentType<{ className?: string }>;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'dashboard', label: 'Inicio', title: 'Panel General', icon: Home },
-  { id: 'pos', label: 'Factura', title: 'Facturación y Punto de Venta', icon: ShoppingCart },
-  { id: 'inventory', label: 'Inventario', title: 'Control de Inventario', icon: Package },
+  { id: 'dashboard', label: 'Inicio', title: 'PANEL GENERAL', group: 'operacion', icon: Home },
+  { id: 'pos', label: 'Factura', title: 'FACTURA', group: 'operacion', icon: ShoppingCart },
+  { id: 'inventory', label: 'Inventario', title: 'INVENTARIO', group: 'operacion', icon: Package },
   {
     id: 'entries',
     label: 'Ingreso Productos',
-    title: 'Ingreso de Productos',
+    title: 'INGRESO DE PRODUCTOS',
+    group: 'operacion',
     icon: PackagePlus,
   },
   {
     id: 'sales',
     label: 'Registro Ventas',
-    title: 'Registro de Ventas',
+    title: 'REGISTRO DE VENTAS',
+    group: 'operacion',
     icon: ClipboardList,
+  },
+  {
+    id: 'users',
+    label: 'Usuarios',
+    title: 'USUARIOS Y PERMISOS',
+    group: 'gestion',
+    icon: Users,
   },
   {
     id: 'settings',
     label: 'Configuración',
-    title: 'Configuración y Respaldo',
+    title: 'CONFIGURACIÓN Y RESPALDO',
+    group: 'gestion',
     icon: Settings,
   },
 ];
 
 export default function App() {
-  const [activeModule, setActiveModule] = useState<ActiveModule>('pos');
+  const [activeModule, setActiveModule] = useState<ActiveModule>('inventory');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const store = usePharmacyStore();
-  const currentNav = NAV_ITEMS.find((n) => n.id === activeModule) ?? NAV_ITEMS[0];
+
+  // Gate application behind authentication screen
+  if (!store.currentUser) {
+    return (
+      <LoginView
+        config={store.config}
+        onLogin={store.login}
+      />
+    );
+  }
+
+  const currentUser = store.currentUser;
+  const visibleNav = NAV_ITEMS.filter((item) =>
+    canAccessModule(currentUser.role, item.id)
+  );
+  const effectiveModule: ActiveModule = canAccessModule(currentUser.role, activeModule)
+    ? activeModule
+    : 'dashboard';
+
+  const currentNav =
+    visibleNav.find((n) => n.id === effectiveModule) ?? visibleNav[0];
+  const HeaderIcon = currentNav.icon;
+  const operationNav = visibleNav.filter((n) => n.group === 'operacion');
+  const managementNav = visibleNav.filter((n) => n.group === 'gestion');
 
   const todayFormatted = new Date().toLocaleDateString('es-BO', {
     day: '2-digit',
@@ -64,52 +108,97 @@ export default function App() {
   });
 
   const handleSelectModule = (mod: ActiveModule) => {
+    if (!canAccessModule(currentUser.role, mod)) return;
     setActiveModule(mod);
     setMobileMenuOpen(false);
   };
 
+  const handleLogout = () => {
+    setMobileMenuOpen(false);
+    setActiveModule('inventory');
+    store.logout();
+  };
+
+  const isFullHeightSheet =
+    effectiveModule === 'inventory' ||
+    effectiveModule === 'entries' ||
+    effectiveModule === 'sales';
+
+  const renderNavSection = (label: string, items: NavItem[]) => {
+    if (items.length === 0) return null;
+    return (
+      <div className="space-y-1">
+        <p className="px-3 pb-1 text-[11px] font-bold text-white/65 uppercase tracking-wide">
+          {label}
+        </p>
+        {items.map((item) => {
+          const Icon = item.icon;
+          const isActive = effectiveModule === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleSelectModule(item.id)}
+              className={`w-full flex items-center gap-2.5 px-3 py-2 text-[13px] transition-colors whitespace-nowrap cursor-pointer border ${
+                isActive
+                  ? 'bg-white text-[#246655] font-bold border-white shadow-sm'
+                  : 'text-white/95 hover:bg-[#317c68] border-transparent font-normal'
+              }`}
+            >
+              <Icon
+                className={`w-4 h-4 shrink-0 ${
+                  isActive ? 'text-[#246655]' : 'text-[#ffe66d]'
+                }`}
+              />
+              <span className="truncate">{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex">
-      {/* Desktop Sidebar */}
-      <aside className="no-print hidden lg:flex lg:flex-col w-64 bg-teal-900 text-teal-50 shrink-0 border-r border-teal-950/30">
-        <div className="px-5 py-5 border-b border-teal-800/80">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-teal-700 flex items-center justify-center text-white font-bold text-sm shrink-0">
-              +
-            </div>
-            <span className="font-display font-bold text-base text-white truncate">
-              {store.config.nombre}
-            </span>
+    <div className="h-screen w-screen overflow-hidden flex bg-white text-slate-900">
+      {/* Desktop Sidebar — Independent scroll container isolated from main content */}
+      <aside className="no-print hidden lg:flex lg:flex-col w-56 h-full bg-[#3f967f] text-white shrink-0 border-r border-[#2f7a66]">
+        <div className="px-4 h-14 border-b border-white/20 flex items-center gap-2.5 shrink-0">
+          <div className="w-7 h-7 bg-white text-[#3f967f] flex items-center justify-center font-bold text-base shrink-0">
+            +
           </div>
+          <span className="font-bold text-[14px] text-white truncate">
+            {store.config.nombre}
+          </span>
         </div>
 
-        <nav className="flex-1 px-3 py-4 space-y-1">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeModule === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleSelectModule(item.id)}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-                  isActive
-                    ? 'bg-teal-700 text-white shadow-sm'
-                    : 'text-teal-100/80 hover:bg-teal-800/70 hover:text-white'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
+        <nav className="flex-1 min-h-0 overflow-y-auto sidebar-scroll px-2.5 py-4 space-y-5">
+          {renderNavSection('Operación', operationNav)}
+          {renderNavSection('Gestión', managementNav)}
         </nav>
 
-        <div className="px-5 py-4 border-t border-teal-800/80 text-xs text-teal-200/80 space-y-1">
-          <p className="font-medium text-teal-50 truncate">
-            {store.config.defaultPersonal}
-          </p>
-          <p className="font-mono text-[11px]">NIT {store.config.nit}</p>
+        {/* Active User Footer */}
+        <div className="p-2.5 border-t border-white/20 space-y-2 shrink-0 bg-[#358570]">
+          <div className="flex items-center gap-2.5 px-1.5 py-1">
+            <div className="w-8 h-8 rounded-full bg-white text-[#246655] text-xs font-bold flex items-center justify-center shrink-0">
+              {getInitials(currentUser.fullName)}
+            </div>
+            <div className="min-w-0">
+              <p className="text-[12px] font-bold text-white truncate">
+                {currentUser.fullName}
+              </p>
+              <p className="text-[11px] text-white/80 truncate">
+                {ROLE_LABELS[currentUser.role]}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[12px] font-bold text-white bg-[#266554] hover:bg-[#1f5345] transition-colors cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            Cerrar sesión
+          </button>
         </div>
       </aside>
 
@@ -120,98 +209,93 @@ export default function App() {
             className="fixed inset-0 bg-slate-900/50"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative w-64 max-w-[80vw] bg-teal-900 text-teal-50 flex flex-col z-10">
-            <div className="px-5 py-4 border-b border-teal-800 flex items-center justify-between">
-              <span className="font-display font-bold text-base text-white truncate">
+          <aside className="relative w-60 max-w-[82vw] h-full bg-[#3f967f] text-white flex flex-col z-10">
+            <div className="px-4 h-14 border-b border-white/20 flex items-center justify-between shrink-0">
+              <span className="font-bold text-[14px] text-white truncate">
                 {store.config.nombre}
               </span>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                className="p-1.5 text-teal-200 hover:text-white"
+                className="p-1 text-white/85 hover:text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <nav className="flex-1 px-3 py-4 space-y-1">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeModule === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => handleSelectModule(item.id)}
-                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-                      isActive
-                        ? 'bg-teal-700 text-white'
-                        : 'text-teal-100/80 hover:bg-teal-800/70 hover:text-white'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
+            <nav className="flex-1 min-h-0 overflow-y-auto sidebar-scroll px-2.5 py-4 space-y-5">
+              {renderNavSection('Operación', operationNav)}
+              {renderNavSection('Gestión', managementNav)}
             </nav>
+            <div className="p-2.5 border-t border-white/20 space-y-2 shrink-0 bg-[#358570]">
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[12px] font-bold text-white bg-[#266554]"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Cerrar sesión
+              </button>
+            </div>
           </aside>
         </div>
       )}
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Workspace Header */}
-        <header className="no-print bg-white border-b border-slate-200 px-4 sm:px-6 h-16 flex items-center justify-between gap-4 shrink-0">
+      {/* Right Column — Independent Header + Scrollable Module Viewport */}
+      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+        {/* Classic Sage-Emerald Module Header Bar */}
+        <header className="no-print h-14 bg-[#3f967f] text-white px-4 flex items-center justify-between gap-4 shrink-0 border-b border-[#2f7a66]">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900 rounded-lg"
+              className="lg:hidden p-1.5 -ml-1 text-white hover:bg-[#317c68] cursor-pointer"
               aria-label="Abrir menú"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="hidden sm:inline text-slate-500 whitespace-nowrap">
-                {store.config.nombre}
-              </span>
-              <span className="hidden sm:inline text-slate-300">/</span>
-              <h1 className="font-display font-bold text-slate-900 text-base sm:text-lg truncate">
-                {currentNav.title}
-              </h1>
-            </div>
+            <HeaderIcon className="w-5 h-5 text-white shrink-0 hidden sm:block" />
+            <h1 className="font-bold text-[18px] sm:text-[20px] tracking-wide uppercase truncate">
+              {currentNav.title}
+            </h1>
           </div>
 
           <div className="flex items-center gap-4 shrink-0">
-            <span className="hidden md:inline font-mono text-xs text-slate-500 whitespace-nowrap">
-              Fecha: {todayFormatted}
+            <span className="hidden sm:inline text-[12px] font-bold text-white/95 whitespace-nowrap">
+              FECHA: {todayFormatted}
             </span>
-            {activeModule !== 'pos' && (
+            {effectiveModule !== 'pos' && (
               <button
                 type="button"
-                onClick={() => setActiveModule('pos')}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                onClick={() => handleSelectModule('pos')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-bold text-[#225849] bg-white hover:bg-[#e3f2ec] cursor-pointer whitespace-nowrap"
               >
-                <Receipt className="w-4 h-4" />
+                <Receipt className="w-3.5 h-3.5" />
                 Ir a Factura
               </button>
             )}
           </div>
         </header>
 
-        {/* Active Module Viewport */}
-        <main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">
-          {activeModule === 'dashboard' && (
+        {/* Independent Module Scroll Container */}
+        <main
+          className={`flex-1 min-h-0 min-w-0 bg-white ${
+            isFullHeightSheet
+              ? 'overflow-hidden p-3 flex flex-col'
+              : 'overflow-y-auto sheet-scroll p-3 sm:p-4'
+          }`}
+        >
+          {effectiveModule === 'dashboard' && (
             <DashboardView
               config={store.config}
+              currentUser={currentUser}
               inventory={store.inventory}
               entries={store.entries}
               sales={store.sales}
-              onNavigate={setActiveModule}
+              onNavigate={handleSelectModule}
             />
           )}
 
-          {activeModule === 'pos' && (
+          {effectiveModule === 'pos' && (
             <PosInvoiceView
               config={store.config}
               inventory={store.inventory}
@@ -222,18 +306,20 @@ export default function App() {
             />
           )}
 
-          {activeModule === 'inventory' && (
+          {effectiveModule === 'inventory' && (
             <InventoryView
               config={store.config}
               inventory={store.inventory}
+              canEdit={canEditInventory(currentUser.role)}
               onUpdateItem={store.updateInventoryItem}
               onAddItem={store.addInventoryItem}
             />
           )}
 
-          {activeModule === 'entries' && (
+          {effectiveModule === 'entries' && (
             <ProductEntriesView
               config={store.config}
+              defaultPersonal={currentUser.fullName}
               entries={store.entries}
               inventory={store.inventory}
               nextRegFac={store.nextRegFac}
@@ -241,11 +327,22 @@ export default function App() {
             />
           )}
 
-          {activeModule === 'sales' && (
+          {effectiveModule === 'sales' && (
             <SalesRegistryView config={store.config} sales={store.sales} />
           )}
 
-          {activeModule === 'settings' && (
+          {effectiveModule === 'users' && (
+            <UsersView
+              users={store.users}
+              currentUser={currentUser}
+              onCreateUser={store.createUser}
+              onUpdateUser={store.updateUser}
+              onResetPassword={store.resetUserPassword}
+              onDeleteUser={store.deleteUser}
+            />
+          )}
+
+          {effectiveModule === 'settings' && (
             <SettingsView
               config={store.config}
               onSaveConfig={store.updateConfig}

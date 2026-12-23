@@ -8,16 +8,20 @@ import {
   formatMoney,
   formatNumber,
 } from '../utils/pharmacyMath';
+import { DraggableScrollArea } from './DraggableScrollArea';
 
 interface SalesRegistryViewProps {
   config: PharmacyConfig;
   sales: SaleRecord[];
 }
 
+type ViewMode = 'items' | 'invoices';
+
 export const SalesRegistryView: React.FC<SalesRegistryViewProps> = ({
   config,
   sales,
 }) => {
+  const [viewMode, setViewMode] = useState<ViewMode>('items');
   const [search, setSearch] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -34,17 +38,52 @@ export const SalesRegistryView: React.FC<SalesRegistryViewProps> = ({
         row.codigo.toLowerCase().includes(q) ||
         row.nombreComercial.toLowerCase().includes(q) ||
         row.presentacion.toLowerCase().includes(q) ||
+        (row.personal ?? '').toLowerCase().includes(q) ||
         String(row.numFactura).includes(q)
       );
     });
   }, [sales, search, dateFrom, dateTo]);
 
+  const groupedInvoices = useMemo(() => {
+    const map = new Map<
+      number,
+      {
+        numFactura: number;
+        fecha: string;
+        personal: string;
+        formaPago: string;
+        itemsCount: number;
+        units: number;
+        total: number;
+      }
+    >();
+    for (const row of filteredSales) {
+      const existing = map.get(row.numFactura);
+      if (existing) {
+        existing.itemsCount += 1;
+        existing.units += row.cantidad;
+        existing.total += row.total;
+      } else {
+        map.set(row.numFactura, {
+          numFactura: row.numFactura,
+          fecha: row.fecha,
+          personal: row.personal || config.defaultPersonal,
+          formaPago: row.formaPago || 'Sin Factura',
+          itemsCount: 1,
+          units: row.cantidad,
+          total: row.total,
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.numFactura - a.numFactura);
+  }, [filteredSales, config.defaultPersonal]);
+
   const summary = useMemo(() => {
     const totalRevenue = filteredSales.reduce((acc, r) => acc + r.total, 0);
     const totalUnits = filteredSales.reduce((acc, r) => acc + r.cantidad, 0);
-    const invoicesCount = new Set(filteredSales.map((r) => r.numFactura)).size;
+    const invoicesCount = groupedInvoices.length;
     return { totalRevenue, totalUnits, invoicesCount };
-  }, [filteredSales]);
+  }, [filteredSales, groupedInvoices.length]);
 
   const selectedInvoiceRows = useMemo(() => {
     if (selectedInvoiceNum === null) return [];
@@ -62,6 +101,8 @@ export const SalesRegistryView: React.FC<SalesRegistryViewProps> = ({
       'PREC. UND',
       'TOTAL',
       'FECHA SIMPLE',
+      'PERSONAL',
+      'FORMA PAGO',
     ];
     const rows = filteredSales.map((r) => [
       formatDateTimeES(r.fecha),
@@ -73,62 +114,42 @@ export const SalesRegistryView: React.FC<SalesRegistryViewProps> = ({
       r.precUnit,
       r.total,
       formatDateES(r.fecha),
+      r.personal || '',
+      r.formaPago || '',
     ]);
     downloadCSV('registro_de_ventas.csv', headers, rows);
   };
 
   return (
-    <div className="space-y-5">
-      {/* Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <p className="text-xs font-medium text-slate-500">Total Filtrado</p>
-          <p className="mt-1 text-xl font-bold font-mono text-teal-800">
-            {formatMoney(summary.totalRevenue, config.moneda)}
-          </p>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <p className="text-xs font-medium text-slate-500">Facturas</p>
-          <p className="mt-1 text-xl font-bold font-mono text-slate-900">
-            {summary.invoicesCount}
-          </p>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <p className="text-xs font-medium text-slate-500">Unidades Vendidas</p>
-          <p className="mt-1 text-xl font-bold font-mono text-slate-900">
-            {summary.totalUnits}
-          </p>
-        </div>
-      </div>
-
-      {/* Filters Toolbar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[260px]">
-          <div className="flex items-center gap-2 border border-slate-200 rounded-lg px-3 py-2 bg-slate-50/70 flex-1 min-w-[220px] max-w-sm">
-            <Search className="w-4 h-4 text-slate-400 shrink-0" />
+    <div className="flex flex-col h-full min-h-0 gap-3">
+      {/* Compact Toolbar + Totals */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 bg-[#edf6f2] border border-[#b8d3c9] px-3 py-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
+          <div className="flex items-center gap-2 border border-[#9fc4b7] bg-white px-2.5 py-1.5 flex-1 min-w-[200px] max-w-xs">
+            <Search className="w-3.5 h-3.5 text-[#3f967f] shrink-0" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar Nº factura, código o producto..."
-              className="w-full text-sm text-slate-900 bg-transparent focus:outline-none"
+              placeholder="Buscar factura, código o producto..."
+              className="w-full text-[13px] text-slate-900 bg-transparent focus:outline-none"
             />
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-slate-600">
+          <div className="flex items-center gap-1.5 text-[12px] text-slate-700">
             <span>Desde:</span>
             <input
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              className="px-2.5 py-1.5 border border-slate-200 rounded-lg font-mono text-slate-800"
+              className="px-2 py-1 border border-[#9fc4b7] bg-white text-[12px]"
             />
             <span>Hasta:</span>
             <input
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="px-2.5 py-1.5 border border-slate-200 rounded-lg font-mono text-slate-800"
+              className="px-2 py-1 border border-[#9fc4b7] bg-white text-[12px]"
             />
             {(dateFrom || dateTo || search) && (
               <button
@@ -138,139 +159,224 @@ export const SalesRegistryView: React.FC<SalesRegistryViewProps> = ({
                   setDateFrom('');
                   setDateTo('');
                 }}
-                className="text-xs font-medium text-teal-700 hover:underline ml-1"
+                className="text-[12px] font-bold text-[#2f7a66] hover:underline ml-1 cursor-pointer"
               >
                 Limpiar
               </button>
             )}
           </div>
+
+          <div className="inline-flex items-center border border-[#9fc4b7] bg-white divide-x divide-[#b8d3c9]">
+            <button
+              type="button"
+              onClick={() => setViewMode('items')}
+              className={`px-2.5 py-1.5 text-[12px] font-medium whitespace-nowrap cursor-pointer ${
+                viewMode === 'items'
+                  ? 'bg-[#3f967f] text-white'
+                  : 'text-slate-700 hover:bg-[#e3f2ec]'
+              }`}
+            >
+              Por Producto
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('invoices')}
+              className={`px-2.5 py-1.5 text-[12px] font-medium whitespace-nowrap cursor-pointer ${
+                viewMode === 'invoices'
+                  ? 'bg-[#3f967f] text-white'
+                  : 'text-slate-700 hover:bg-[#e3f2ec]'
+              }`}
+            >
+              Por Factura
+            </button>
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleExportCSV}
-          className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
-        >
-          <Download className="w-4 h-4" />
-          Exportar CSV
-        </button>
+        <div className="flex items-center gap-3 shrink-0 text-[12px]">
+          <span className="hidden lg:inline text-slate-700">
+            Total:{' '}
+            <strong className="text-[#1f5e4d]">
+              {formatMoney(summary.totalRevenue, config.moneda)}
+            </strong>{' '}
+            · {summary.invoicesCount} fac. · {summary.totalUnits} unds
+          </span>
+          <button
+            type="button"
+            onClick={handleExportCSV}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-bold text-[#225849] bg-white hover:bg-[#e3f2ec] border border-[#9fc4b7] cursor-pointer whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Exportar CSV
+          </button>
+        </div>
       </div>
 
-      {/* Sales Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-sm">
-            <thead>
-              <tr className="bg-teal-800 text-white text-xs font-semibold">
-                <th className="py-2.5 px-3">Fecha</th>
-                <th className="py-2.5 px-3">Código</th>
-                <th className="py-2.5 px-3">Nombre Comercial</th>
-                <th className="py-2.5 px-3">Presentación</th>
-                <th className="py-2.5 px-3 text-center">Nº De Factura</th>
-                <th className="py-2.5 px-3 text-right">Cantidad</th>
-                <th className="py-2.5 px-3 text-right">Prec. Und</th>
-                <th className="py-2.5 px-3 text-right">Total</th>
-                <th className="py-2.5 px-3 text-center">Detalle</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
-              {filteredSales.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="py-12 text-center text-sm text-slate-500">
-                    No existen ventas registradas para los criterios elegidos.
-                  </td>
+      {/* Spreadsheet Grid Table */}
+      <div className="flex-1 min-h-0 border border-[#b8d3c9] bg-white overflow-hidden">
+        <DraggableScrollArea maxHeightClass="h-full">
+          {viewMode === 'items' ? (
+            <table className="excel-table w-full text-left border-collapse text-[12px] leading-tight whitespace-nowrap">
+              <thead className="sticky top-0 z-20">
+                <tr className="bg-[#3f967f] text-white font-bold uppercase text-[11px]">
+                  <th className="py-2 px-2.5 text-center">Fecha</th>
+                  <th className="py-2 px-2 text-center sticky left-0 z-30 bg-[#3f967f]">
+                    Código
+                  </th>
+                  <th className="py-2 px-2.5 min-w-[260px]">Nombre Comercial</th>
+                  <th className="py-2 px-2 text-center">Presentación</th>
+                  <th className="py-2 px-2 text-center">Nº De Factura</th>
+                  <th className="py-2 px-2 text-right">Cantidad</th>
+                  <th className="py-2 px-2 text-right">Prec.Und</th>
+                  <th className="py-2 px-2 text-right">Total</th>
+                  <th className="py-2 px-2 text-center">Fecha</th>
+                  <th className="py-2 px-2 text-center">Ver</th>
                 </tr>
-              ) : (
-                filteredSales.map((row) => (
-                  <tr
-                    key={row.id}
-                    className="hover:bg-slate-50/80 transition-colors"
-                  >
-                    <td className="py-2 px-3 font-mono text-xs text-slate-600 whitespace-nowrap">
-                      {formatDateTimeES(row.fecha)}
+              </thead>
+              <tbody>
+                {filteredSales.length === 0 ? (
+                  <tr>
+                    <td colSpan={10} className="py-12 text-center text-sm text-slate-500">
+                      No existen ventas registradas para los criterios elegidos.
                     </td>
-                    <td className="py-2 px-3 font-mono text-xs font-semibold text-teal-800">
-                      {row.codigo}
+                  </tr>
+                ) : (
+                  filteredSales.map((row) => (
+                    <tr
+                      key={row.id}
+                      className="bg-white hover:bg-[#f1f9f6]"
+                    >
+                      <td className="py-1 px-2.5 text-center text-slate-800">
+                        {formatDateTimeES(row.fecha)}
+                      </td>
+                      <td className="py-1 px-2 text-center text-slate-900 font-bold sticky left-0 z-10 bg-white">
+                        {row.codigo}
+                      </td>
+                      <td className="py-1 px-2.5 text-slate-900">
+                        {row.nombreComercial}
+                      </td>
+                      <td className="py-1 px-2 text-center text-slate-700">
+                        {row.presentacion}
+                      </td>
+                      <td className="py-1 px-2 text-center font-bold text-slate-900">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedInvoiceNum(row.numFactura)}
+                          className="hover:text-[#2f7a66] hover:underline cursor-pointer"
+                        >
+                          {row.numFactura}
+                        </button>
+                      </td>
+                      <td className="py-1 px-2 text-right text-slate-900">
+                        {row.cantidad}
+                      </td>
+                      <td className="py-1 px-2 text-right text-slate-900">
+                        {formatNumber(row.precUnit, row.precUnit % 1 === 0 ? 0 : 1)}
+                      </td>
+                      <td className="py-1 px-2 text-right font-bold text-slate-900">
+                        {formatNumber(row.total, row.total % 1 === 0 ? 0 : 1)}
+                      </td>
+                      <td className="py-1 px-2 text-center text-slate-700">
+                        {formatDateES(row.fecha)}
+                      </td>
+                      <td className="py-1 px-2 text-center">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedInvoiceNum(row.numFactura)}
+                          className="p-0.5 text-[#2f7a66] hover:bg-[#d8eee6] rounded cursor-pointer"
+                          title="Ver factura completa"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          ) : (
+            <table className="excel-table w-full text-left border-collapse text-[12px] whitespace-nowrap">
+              <thead className="sticky top-0 z-20">
+                <tr className="bg-[#3f967f] text-white font-bold uppercase text-[11px]">
+                  <th className="py-2 px-3 text-center">Nº Factura</th>
+                  <th className="py-2 px-3 text-center">Fecha y Hora</th>
+                  <th className="py-2 px-3">Atendido por</th>
+                  <th className="py-2 px-3">Forma de Pago</th>
+                  <th className="py-2 px-3 text-right">Ítems</th>
+                  <th className="py-2 px-3 text-right">Unidades</th>
+                  <th className="py-2 px-3 text-right">Total Factura</th>
+                  <th className="py-2 px-3 text-center">Ver</th>
+                </tr>
+              </thead>
+              <tbody>
+                {groupedInvoices.map((inv) => (
+                  <tr key={inv.numFactura} className="bg-white hover:bg-[#f1f9f6]">
+                    <td className="py-1.5 px-3 text-center font-bold text-[#1f5e4d]">
+                      #{inv.numFactura}
                     </td>
-                    <td className="py-2 px-3 font-medium text-slate-900">
-                      {row.nombreComercial}
+                    <td className="py-1.5 px-3 text-center text-slate-800">
+                      {formatDateTimeES(inv.fecha)}
                     </td>
-                    <td className="py-2 px-3 text-xs text-slate-600">
-                      {row.presentacion}
+                    <td className="py-1.5 px-3 text-slate-900">{inv.personal}</td>
+                    <td className="py-1.5 px-3 text-slate-700">{inv.formaPago}</td>
+                    <td className="py-1.5 px-3 text-right">{inv.itemsCount}</td>
+                    <td className="py-1.5 px-3 text-right">{inv.units}</td>
+                    <td className="py-1.5 px-3 text-right font-bold bg-[#c9e8dc]">
+                      {formatMoney(inv.total, config.moneda)}
                     </td>
-                    <td className="py-2 px-3 text-center font-mono font-semibold text-slate-800">
+                    <td className="py-1.5 px-3 text-center">
                       <button
                         type="button"
-                        onClick={() => setSelectedInvoiceNum(row.numFactura)}
-                        className="hover:text-teal-700 hover:underline"
+                        onClick={() => setSelectedInvoiceNum(inv.numFactura)}
+                        className="p-0.5 text-[#2f7a66] hover:bg-[#d8eee6] rounded cursor-pointer"
                       >
-                        {row.numFactura}
-                      </button>
-                    </td>
-                    <td className="py-2 px-3 text-right font-mono text-slate-800">
-                      {row.cantidad}
-                    </td>
-                    <td className="py-2 px-3 text-right font-mono text-slate-700">
-                      {formatNumber(row.precUnit)}
-                    </td>
-                    <td className="py-2 px-3 text-right font-mono font-semibold text-slate-900">
-                      {formatNumber(row.total)}
-                    </td>
-                    <td className="py-2 px-3 text-center">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedInvoiceNum(row.numFactura)}
-                        className="p-1.5 text-slate-400 hover:text-teal-700 hover:bg-teal-50 rounded-md transition-colors"
-                        title="Ver factura completa"
-                      >
-                        <Eye className="w-4 h-4" />
+                        <Eye className="w-3.5 h-3.5" />
                       </button>
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </DraggableScrollArea>
       </div>
 
       {/* Invoice Detail Modal */}
       {selectedInvoiceNum !== null && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="print-container bg-white border border-slate-200 rounded-2xl w-full max-w-2xl overflow-hidden shadow-xl">
-            <div className="no-print px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">
-                Detalle de Factura #{selectedInvoiceNum}
+          <div className="print-container bg-white border border-[#9fc4b7] w-full max-w-2xl overflow-hidden shadow-2xl">
+            <div className="no-print px-5 py-3 bg-[#3f967f] text-white flex items-center justify-between">
+              <h3 className="text-sm font-bold uppercase">
+                Detalle de Factura Nº {selectedInvoiceNum}
               </h3>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold text-[#1f5e4d] bg-white hover:bg-[#e3f2ec] cursor-pointer"
                 >
-                  <Printer className="w-4 h-4" />
+                  <Printer className="w-3.5 h-3.5" />
                   Imprimir
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedInvoiceNum(null)}
-                  className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg"
+                  className="p-1 text-white/80 hover:text-white cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
             </div>
 
-            <div className="p-6 space-y-4">
-              <div className="flex flex-wrap justify-between gap-4 text-xs text-slate-600 border-b border-slate-200 pb-4">
+            <div className="p-5 space-y-4">
+              <div className="flex flex-wrap justify-between gap-4 text-[12px] text-slate-700 border-b border-[#b8d3c9] pb-3">
                 <div>
-                  <p className="text-sm font-bold text-slate-900">{config.nombre}</p>
+                  <p className="text-sm font-bold text-[#2c7a64]">{config.nombre}</p>
                   <p>{config.direccion}</p>
                   <p>
                     Tel: {config.telefono} · NIT: {config.nit}
                   </p>
                 </div>
-                <div className="text-right font-mono">
+                <div className="text-right">
                   <p className="text-sm font-bold text-slate-900">
                     FACTURA Nº {selectedInvoiceNum}
                   </p>
@@ -286,46 +392,41 @@ export const SalesRegistryView: React.FC<SalesRegistryViewProps> = ({
                 </div>
               </div>
 
-              <table className="w-full text-left border-collapse text-sm">
+              <table className="excel-table w-full text-left border-collapse text-[12px]">
                 <thead>
-                  <tr className="border-b border-slate-200 text-xs font-semibold text-slate-600">
-                    <th className="py-2">Código</th>
-                    <th className="py-2">Producto</th>
-                    <th className="py-2 text-right">Cant</th>
-                    <th className="py-2 text-right">P/U</th>
-                    <th className="py-2 text-right">Total</th>
+                  <tr className="bg-[#3f967f] text-white font-bold">
+                    <th className="py-1.5 px-2 text-center">Código</th>
+                    <th className="py-1.5 px-2">Producto</th>
+                    <th className="py-1.5 px-2 text-right">Cant</th>
+                    <th className="py-1.5 px-2 text-right">P/U</th>
+                    <th className="py-1.5 px-2 text-right">Total</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody>
                   {selectedInvoiceRows.map((item) => (
                     <tr key={item.id}>
-                      <td className="py-2 font-mono text-xs text-teal-800">
+                      <td className="py-1.5 px-2 text-center font-bold">
                         {item.codigo}
                       </td>
-                      <td className="py-2">
-                        <span className="font-medium text-slate-900">
-                          {item.nombreComercial}
-                        </span>
-                        <span className="block text-xs text-slate-500">
-                          {item.presentacion}
-                        </span>
+                      <td className="py-1.5 px-2">{item.nombreComercial}</td>
+                      <td className="py-1.5 px-2 text-right">{item.cantidad}</td>
+                      <td className="py-1.5 px-2 text-right">
+                        {formatNumber(item.precUnit, item.precUnit % 1 === 0 ? 0 : 1)}
                       </td>
-                      <td className="py-2 text-right font-mono">{item.cantidad}</td>
-                      <td className="py-2 text-right font-mono">
-                        {formatNumber(item.precUnit)}
-                      </td>
-                      <td className="py-2 text-right font-mono font-semibold text-slate-900">
-                        {formatNumber(item.total)}
+                      <td className="py-1.5 px-2 text-right font-bold">
+                        {formatNumber(item.total, item.total % 1 === 0 ? 0 : 1)}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
 
-              <div className="border-t border-slate-200 pt-3 flex justify-end">
-                <div className="text-right">
-                  <span className="text-xs text-slate-500 mr-3">TOTAL FACTURA:</span>
-                  <span className="font-mono text-lg font-bold text-teal-800">
+              <div className="flex justify-end">
+                <div className="border border-[#b8d3c9] flex items-center text-sm">
+                  <span className="bg-[#3f967f] text-white font-bold px-4 py-1.5">
+                    TOTAL:
+                  </span>
+                  <span className="bg-[#c9e8dc] font-bold text-slate-900 px-4 py-1.5">
                     {formatMoney(
                       selectedInvoiceRows.reduce((acc, r) => acc + r.total, 0),
                       config.moneda

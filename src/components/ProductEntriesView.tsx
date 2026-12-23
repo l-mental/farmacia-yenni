@@ -10,9 +10,11 @@ import {
   formatMoney,
   formatNumber,
 } from '../utils/pharmacyMath';
+import { DraggableScrollArea } from './DraggableScrollArea';
 
 interface ProductEntriesViewProps {
   config: PharmacyConfig;
+  defaultPersonal: string;
   entries: ProductEntry[];
   inventory: InventoryItem[];
   nextRegFac: number;
@@ -21,6 +23,7 @@ interface ProductEntriesViewProps {
 
 export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
   config,
+  defaultPersonal,
   entries,
   inventory,
   nextRegFac,
@@ -38,7 +41,7 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
     nombreComercial: '',
     nombreGenerico: '',
     presentacion: 'Comprimidos',
-    personal: config.defaultPersonal,
+    personal: defaultPersonal,
     fecIngreso: todayISO,
     proveedor: '',
     numFacProv: '',
@@ -74,6 +77,13 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
     });
   }, [entries, search, providerFilter]);
 
+  const summary = useMemo(() => {
+    const netTotal = filteredEntries.reduce((acc, e) => acc + e.totalNeto, 0);
+    const totalUnits = filteredEntries.reduce((acc, e) => acc + e.cantidad, 0);
+    const totalDiscount = filteredEntries.reduce((acc, e) => acc + e.totalDesc, 0);
+    return { netTotal, totalUnits, totalDiscount };
+  }, [filteredEntries]);
+
   const previewFinancials = useMemo(() => {
     return calculateEntryFinancials(
       form.cantidad,
@@ -107,6 +117,7 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
     if (!form.codigo.trim() || !form.nombreComercial.trim()) return;
     onAddEntry({
       ...form,
+      personal: defaultPersonal,
       regFac: form.regFac || nextRegFac,
     });
     setModalOpen(false);
@@ -116,7 +127,7 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
       nombreComercial: '',
       nombreGenerico: '',
       presentacion: 'Comprimidos',
-      personal: config.defaultPersonal,
+      personal: defaultPersonal,
       fecIngreso: todayISO,
       proveedor: '',
       numFacProv: '',
@@ -190,25 +201,25 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      {/* Toolbar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[260px]">
-          <div className="flex items-center gap-2 border border-slate-200 rounded-lg px-3 py-2 bg-slate-50/70 flex-1 min-w-[220px] max-w-md">
-            <Search className="w-4 h-4 text-slate-400 shrink-0" />
+    <div className="flex flex-col h-full min-h-0 gap-3">
+      {/* Compact Toolbar + Totals */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 bg-[#edf6f2] border border-[#b8d3c9] px-3 py-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
+          <div className="flex items-center gap-2 border border-[#9fc4b7] bg-white px-2.5 py-1.5 flex-1 min-w-[200px] max-w-sm">
+            <Search className="w-3.5 h-3.5 text-[#3f967f] shrink-0" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por código, producto, proveedor o Nº factura..."
-              className="w-full text-sm text-slate-900 bg-transparent focus:outline-none"
+              placeholder="Buscar código, producto, proveedor o Nº factura..."
+              className="w-full text-[13px] text-slate-900 bg-transparent focus:outline-none"
             />
           </div>
 
           <select
             value={providerFilter}
             onChange={(e) => setProviderFilter(e.target.value)}
-            className="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white text-slate-700 focus:outline-none"
+            className="px-2.5 py-1.5 text-[13px] border border-[#9fc4b7] bg-white text-slate-800 focus:outline-none"
           >
             <option value="ALL">Todos los proveedores</option>
             {providers.map((p) => (
@@ -217,136 +228,169 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
               </option>
             ))}
           </select>
+
+          <div className="hidden lg:flex items-center gap-3 text-[12px] text-slate-700 pl-2">
+            <span>
+              Neto:{' '}
+              <strong className="text-[#1f5e4d]">
+                {formatMoney(summary.netTotal, config.moneda)}
+              </strong>
+            </span>
+            <span>·</span>
+            <span>
+              Unds: <strong>{summary.totalUnits}</strong>
+            </span>
+            <span>·</span>
+            <span>
+              Desc:{' '}
+              <strong className="text-emerald-800">
+                {formatMoney(summary.totalDiscount, config.moneda)}
+              </strong>
+            </span>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={handleExportCSV}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-bold text-[#225849] bg-white hover:bg-[#e3f2ec] border border-[#9fc4b7] cursor-pointer whitespace-nowrap"
           >
-            <Download className="w-4 h-4" />
+            <Download className="w-3.5 h-3.5" />
             Exportar CSV
           </button>
           <button
             type="button"
             onClick={() => {
-              setForm((prev) => ({ ...prev, regFac: nextRegFac }));
+              setForm((prev) => ({
+                ...prev,
+                personal: defaultPersonal,
+                regFac: nextRegFac,
+              }));
               setModalOpen(true);
             }}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-bold text-white bg-[#3f967f] hover:bg-[#2f7a66] border border-[#2f7a66] cursor-pointer whitespace-nowrap"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5" />
             Registrar Ingreso
           </button>
         </div>
       </div>
 
-      {/* Entries Spreadsheet Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="bg-teal-800 text-white font-semibold whitespace-nowrap">
-                <th className="py-2.5 px-2.5">Código</th>
-                <th className="py-2.5 px-2.5">Laboratorio</th>
-                <th className="py-2.5 px-2.5">Nombre Comercial</th>
-                <th className="py-2.5 px-2.5">Genérico</th>
-                <th className="py-2.5 px-2.5">Presentación</th>
-                <th className="py-2.5 px-2.5">Fec. Ing.</th>
-                <th className="py-2.5 px-2.5">Proveedor</th>
-                <th className="py-2.5 px-2.5">Nº Fac. Prov</th>
-                <th className="py-2.5 px-2.5">Lote</th>
-                <th className="py-2.5 px-2.5">Fec. Venc.</th>
-                <th className="py-2.5 px-2.5 text-center">Vencimiento</th>
-                <th className="py-2.5 px-2.5 text-right">Cant</th>
-                <th className="py-2.5 px-2.5 text-right">Prec. Unit</th>
-                <th className="py-2.5 px-2.5 text-right">Precio</th>
-                <th className="py-2.5 px-2.5 text-right">%Dcto</th>
-                <th className="py-2.5 px-2.5 text-right">Tot. Desc</th>
-                <th className="py-2.5 px-2.5 text-right">Total Neto</th>
-                <th className="py-2.5 px-2.5 text-right">Increm.</th>
-                <th className="py-2.5 px-2.5 text-right bg-sky-800">Prec/Venta</th>
-                <th className="py-2.5 px-2.5 text-right">Prec. Fact</th>
-                <th className="py-2.5 px-2.5 text-right bg-amber-600">Ganancia</th>
-                <th className="py-2.5 px-2.5 text-right">Reg. Fac</th>
+      {/* Spreadsheet Grid Table with Grab-to-Drag Panning */}
+      <div className="flex-1 min-h-0 border border-[#b8d3c9] bg-white overflow-hidden">
+        <DraggableScrollArea maxHeightClass="h-full">
+          <table className="excel-table w-full text-left border-collapse text-[11.5px] leading-tight whitespace-nowrap">
+            <thead className="sticky top-0 z-20">
+              <tr className="bg-[#3f967f] text-white font-bold uppercase text-[10.5px] tracking-wide">
+                <th className="py-2 px-2 sticky left-0 z-30 bg-[#3f967f] text-center">
+                  Código
+                </th>
+                <th className="py-2 px-2">Laboratorio</th>
+                <th className="py-2 px-2.5 min-w-[260px]">Nombre Comercial</th>
+                <th className="py-2 px-2">Nombre Genérico</th>
+                <th className="py-2 px-2">Presentación</th>
+                <th className="py-2 px-2 text-center">Fec. Ingre.</th>
+                <th className="py-2 px-2">Proveedor</th>
+                <th className="py-2 px-2 text-center">Nº Fac. Prov</th>
+                <th className="py-2 px-2">Lote</th>
+                <th className="py-2 px-2 text-center">Fec. Venc.</th>
+                <th className="py-2 px-2 text-center">Venc.</th>
+                <th className="py-2 px-2 text-right">Cant</th>
+                <th className="py-2 px-2 text-right">Prec. Unit</th>
+                <th className="py-2 px-2 text-right">Precio</th>
+                <th className="py-2 px-2 text-right">%Dcto</th>
+                <th className="py-2 px-2 text-right">Total Desc</th>
+                <th className="py-2 px-2 text-right">Total Neto</th>
+                <th className="py-2 px-2 text-right">Increm.</th>
+                <th className="py-2 px-2 text-right">Prec/Venta</th>
+                <th className="py-2 px-2 text-right">Prec. Fact</th>
+                <th className="py-2 px-2 text-right">Ganancia</th>
+                <th className="py-2 px-2 text-center">Reg. Fac</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200">
+            <tbody>
               {filteredEntries.map((entry) => {
                 const exp = evaluateExpiry(entry.fecVenc);
                 const isExpired = exp.status === 'expired';
                 return (
                   <tr
                     key={entry.id}
-                    className="hover:bg-slate-50/90 transition-colors whitespace-nowrap"
+                    className="group bg-white hover:bg-[#f1f9f6]"
                   >
-                    <td className="py-2 px-2.5 font-mono font-semibold text-teal-800">
+                    <td className="py-1 px-2 text-center font-bold text-white bg-[#3f967f] group-hover:bg-[#358570] sticky left-0 z-10">
                       {entry.codigo}
                     </td>
-                    <td className="py-2 px-2.5 text-slate-700">{entry.laboratorio}</td>
-                    <td className="py-2 px-2.5 font-medium text-slate-900 max-w-[260px] truncate" title={entry.nombreComercial}>
+                    <td className="py-1 px-2 text-slate-800">{entry.laboratorio}</td>
+                    <td
+                      className="py-1 px-2.5 text-slate-900 max-w-[300px] truncate"
+                      title={entry.nombreComercial}
+                    >
                       {entry.nombreComercial}
                     </td>
-                    <td className="py-2 px-2.5 text-slate-500">
-                      {entry.nombreGenerico || '—'}
+                    <td className="py-1 px-2 text-slate-700 text-center">
+                      {entry.nombreGenerico || '0'}
                     </td>
-                    <td className="py-2 px-2.5 text-slate-700">{entry.presentacion}</td>
-                    <td className="py-2 px-2.5 font-mono text-slate-600">
+                    <td className="py-1 px-2 text-slate-700 text-center">
+                      {entry.presentacion}
+                    </td>
+                    <td className="py-1 px-2 text-center text-slate-800">
                       {formatDateES(entry.fecIngreso)}
                     </td>
-                    <td className="py-2 px-2.5 text-slate-700">{entry.proveedor}</td>
-                    <td className="py-2 px-2.5 font-mono text-slate-700">
+                    <td className="py-1 px-2 text-slate-800 text-center">
+                      {entry.proveedor}
+                    </td>
+                    <td className="py-1 px-2 text-center text-slate-800">
                       {entry.numFacProv}
                     </td>
-                    <td className="py-2 px-2.5 font-mono text-slate-500">
-                      {entry.lote || '—'}
+                    <td className="py-1 px-2 text-center text-slate-700">
+                      {entry.lote || ''}
                     </td>
-                    <td className="py-2 px-2.5 font-mono text-slate-700">
+                    <td className="py-1 px-2 text-center text-slate-800">
                       {formatDateES(entry.fecVenc)}
                     </td>
                     <td
-                      className={`py-2 px-2.5 text-center font-mono font-semibold ${
+                      className={`py-1 px-2 text-center font-bold ${
                         isExpired
-                          ? 'text-red-700 bg-red-50'
-                          : 'text-emerald-700 bg-emerald-50/80'
+                          ? 'bg-white text-slate-900'
+                          : 'bg-[#73cf38] text-slate-900'
                       }`}
                     >
                       {exp.daysRemaining !== null && exp.daysRemaining > 0
                         ? exp.daysRemaining
                         : 'VENCIDO'}
                     </td>
-                    <td className="py-2 px-2.5 text-right font-mono font-semibold text-slate-900">
+                    <td className="py-1 px-2 text-right text-slate-900">
                       {entry.cantidad}
                     </td>
-                    <td className="py-2 px-2.5 text-right font-mono text-slate-700">
-                      {formatNumber(entry.precUnit)}
+                    <td className="py-1 px-2 text-right text-slate-900">
+                      {formatNumber(entry.precUnit, entry.precUnit % 1 === 0 ? 0 : 2)}
                     </td>
-                    <td className="py-2 px-2.5 text-right font-mono text-slate-700">
-                      {formatNumber(entry.subtotal)}
+                    <td className="py-1 px-2 text-right text-slate-900">
+                      {formatNumber(entry.subtotal, entry.subtotal % 1 === 0 ? 0 : 1)}
                     </td>
-                    <td className="py-2 px-2.5 text-right font-mono text-slate-600">
-                      {entry.porcDcto > 0 ? `${entry.porcDcto}%` : '—'}
+                    <td className="py-1 px-2 text-right text-slate-800">
+                      {entry.porcDcto > 0 ? `${entry.porcDcto}%` : ''}
                     </td>
-                    <td className="py-2 px-2.5 text-right font-mono text-slate-600">
+                    <td className="py-1 px-2 text-right text-slate-800">
                       {formatNumber(entry.totalDesc, 1)}
                     </td>
-                    <td className="py-2 px-2.5 text-right font-mono font-semibold text-slate-900">
+                    <td className="py-1 px-2 text-right text-slate-900 font-bold">
                       {formatNumber(entry.totalNeto, 1)}
                     </td>
-                    <td className="py-2 px-2.5 text-right font-mono text-slate-700">
+                    <td className="py-1 px-2 text-right text-slate-800">
                       {entry.porcIncrem}%
                     </td>
-                    <td className="py-2 px-2.5 text-right font-mono font-bold text-sky-900 bg-sky-50/90">
-                      {formatNumber(entry.precVenta)}
+                    <td className="py-1 px-2 text-right font-bold text-slate-900 bg-[#cde2f5]">
+                      {formatNumber(entry.precVenta, 2)}
                     </td>
-                    <td className="py-2 px-2.5 text-right font-mono text-slate-700">
-                      {formatNumber(entry.precFact)}
+                    <td className="py-1 px-2 text-right text-slate-900">
+                      {formatNumber(entry.precFact, 2)}
                     </td>
-                    <td className="py-2 px-2.5 text-right font-mono font-bold text-amber-900 bg-amber-50">
-                      {formatNumber(entry.ganancia)}
+                    <td className="py-1 px-2 text-right font-bold text-slate-900 bg-[#ffff66]">
+                      {formatNumber(entry.ganancia, 2)}
                     </td>
-                    <td className="py-2 px-2.5 text-right font-mono text-slate-700">
+                    <td className="py-1 px-2 text-center font-bold text-slate-900 bg-[#c9e8dc]">
                       {entry.regFac}
                     </td>
                   </tr>
@@ -354,7 +398,7 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
               })}
             </tbody>
           </table>
-        </div>
+        </DraggableScrollArea>
       </div>
 
       {/* Register Product Entry Modal */}
@@ -362,30 +406,25 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <form
             onSubmit={handleSubmit}
-            className="bg-white border border-slate-200 rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-xl"
+            className="bg-white border border-[#9fc4b7] w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl"
           >
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">
-                  Nuevo Ingreso de Producto
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Calcula automáticamente costo neto, precio de venta y suma el stock al inventario.
-                </p>
-              </div>
+            <div className="px-5 py-3 bg-[#3f967f] text-white flex items-center justify-between">
+              <h3 className="text-sm font-bold uppercase">
+                Registrar Ingreso de Producto
+              </h3>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg"
+                className="p-1 text-white/80 hover:text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto space-y-5 text-sm">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="p-5 overflow-y-auto sheet-scroll space-y-4 text-[13px]">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
                     Código *
                   </label>
                   <input
@@ -395,7 +434,7 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
                     value={form.codigo}
                     onChange={(e) => handleCodeChange(e.target.value)}
                     placeholder="Ej. 00330"
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"
+                    className="w-full px-2.5 py-1.5 border border-[#b8d3c9]"
                   />
                   <datalist id="catalog-codes">
                     {inventory.map((i) => (
@@ -407,7 +446,7 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
                     Laboratorio *
                   </label>
                   <input
@@ -417,13 +456,12 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
                     onChange={(e) =>
                       setForm({ ...form, laboratorio: e.target.value })
                     }
-                    placeholder="Ej. BAGO, BQS, CHICCO"
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                    className="w-full px-2.5 py-1.5 border border-[#b8d3c9]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
                     Presentación
                   </label>
                   <input
@@ -432,13 +470,12 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
                     onChange={(e) =>
                       setForm({ ...form, presentacion: e.target.value })
                     }
-                    placeholder="jarabe, Comprimidos, vial..."
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                    className="w-full px-2.5 py-1.5 border border-[#b8d3c9]"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
                     Nombre Comercial *
                   </label>
                   <input
@@ -448,12 +485,12 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
                     onChange={(e) =>
                       setForm({ ...form, nombreComercial: e.target.value })
                     }
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                    className="w-full px-2.5 py-1.5 border border-[#b8d3c9]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
                     Nombre Genérico
                   </label>
                   <input
@@ -462,14 +499,14 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
                     onChange={(e) =>
                       setForm({ ...form, nombreGenerico: e.target.value })
                     }
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                    className="w-full px-2.5 py-1.5 border border-[#b8d3c9]"
                   />
                 </div>
               </div>
 
-              <div className="border-t border-slate-200 pt-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="border-t border-[#d4e7df] pt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
                     Proveedor *
                   </label>
                   <input
@@ -479,13 +516,12 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
                     onChange={(e) =>
                       setForm({ ...form, proveedor: e.target.value })
                     }
-                    placeholder="Ej. CAIMP, TERBOL"
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                    className="w-full px-2.5 py-1.5 border border-[#b8d3c9]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Nº Factura Proveedor
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Nº Fac. Proveedor
                   </label>
                   <input
                     type="text"
@@ -493,22 +529,22 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
                     onChange={(e) =>
                       setForm({ ...form, numFacProv: e.target.value })
                     }
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"
+                    className="w-full px-2.5 py-1.5 border border-[#b8d3c9]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
                     Lote
                   </label>
                   <input
                     type="text"
                     value={form.lote}
                     onChange={(e) => setForm({ ...form, lote: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"
+                    className="w-full px-2.5 py-1.5 border border-[#b8d3c9]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
                     Fecha de Ingreso
                   </label>
                   <input
@@ -517,11 +553,11 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
                     onChange={(e) =>
                       setForm({ ...form, fecIngreso: e.target.value })
                     }
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"
+                    className="w-full px-2.5 py-1.5 border border-[#b8d3c9]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
                     Fecha de Vencimiento *
                   </label>
                   <input
@@ -529,11 +565,11 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
                     required
                     value={form.fecVenc}
                     onChange={(e) => setForm({ ...form, fecVenc: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"
+                    className="w-full px-2.5 py-1.5 border border-[#b8d3c9]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
                     Reg. Fac Interno
                   </label>
                   <input
@@ -545,15 +581,14 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
                         regFac: Number(e.target.value) || nextRegFac,
                       })
                     }
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"
+                    className="w-full px-2.5 py-1.5 border border-[#b8d3c9]"
                   />
                 </div>
               </div>
 
-              {/* Financial Inputs */}
-              <div className="border-t border-slate-200 pt-4 grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <div className="border-t border-[#d4e7df] pt-3 grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
                     Cantidad *
                   </label>
                   <input
@@ -567,11 +602,11 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
                         cantidad: Math.max(1, Number(e.target.value) || 0),
                       })
                     }
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"
+                    className="w-full px-2.5 py-1.5 border border-[#b8d3c9]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
                     Prec. Unit ({config.moneda}) *
                   </label>
                   <input
@@ -586,12 +621,12 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
                         precUnit: Math.max(0, Number(e.target.value) || 0),
                       })
                     }
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"
+                    className="w-full px-2.5 py-1.5 border border-[#b8d3c9]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    % Descuento
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    % Dcto
                   </label>
                   <input
                     type="number"
@@ -608,12 +643,12 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
                         ),
                       })
                     }
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"
+                    className="w-full px-2.5 py-1.5 border border-[#b8d3c9]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    % Incremento
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    % Increm.
                   </label>
                   <input
                     type="number"
@@ -626,57 +661,56 @@ export const ProductEntriesView: React.FC<ProductEntriesViewProps> = ({
                         porcIncrem: Math.max(0, Number(e.target.value) || 0),
                       })
                     }
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"
+                    className="w-full px-2.5 py-1.5 border border-[#b8d3c9]"
                   />
                 </div>
               </div>
 
-              {/* Calculated Preview Bar */}
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
-                <div>
-                  <span className="text-slate-500 block">Subtotal Bruto</span>
-                  <span className="font-mono font-semibold text-slate-900 text-sm">
+              <div className="border border-[#b8d3c9] grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[#b8d3c9] text-xs">
+                <div className="p-2.5 bg-white">
+                  <span className="text-slate-600 block">Subtotal</span>
+                  <strong className="text-sm">
                     {formatMoney(previewFinancials.subtotal, config.moneda)}
-                  </span>
+                  </strong>
                 </div>
-                <div>
-                  <span className="text-slate-500 block">Total Neto</span>
-                  <span className="font-mono font-semibold text-slate-900 text-sm">
+                <div className="p-2.5 bg-white">
+                  <span className="text-slate-600 block">Total Neto</span>
+                  <strong className="text-sm">
                     {formatMoney(previewFinancials.totalNeto, config.moneda)}
-                  </span>
+                  </strong>
                 </div>
-                <div>
-                  <span className="text-slate-500 block">Prec. Fact (Costo)</span>
-                  <span className="font-mono font-semibold text-slate-900 text-sm">
+                <div className="p-2.5 bg-white">
+                  <span className="text-slate-600 block">Prec. Fact</span>
+                  <strong className="text-sm">
                     {formatMoney(previewFinancials.precFact, config.moneda)}
-                  </span>
+                  </strong>
                 </div>
-                <div>
-                  <span className="text-sky-700 font-semibold block">Prec. Venta</span>
-                  <span className="font-mono font-bold text-sky-900 text-sm">
+                <div className="p-2.5 bg-[#cde2f5]">
+                  <span className="text-slate-800 block font-bold">Prec/Venta</span>
+                  <strong className="text-sm">
                     {formatMoney(previewFinancials.precVenta, config.moneda)}
-                  </span>
+                  </strong>
                 </div>
-                <div>
-                  <span className="text-amber-700 font-semibold block">Ganancia/Und</span>
-                  <span className="font-mono font-bold text-amber-900 text-sm">
+                <div className="p-2.5 bg-[#ffff66]">
+                  <span className="text-slate-800 block font-bold">Ganancia</span>
+                  <strong className="text-sm">
                     {formatMoney(previewFinancials.ganancia, config.moneda)}
-                  </span>
+                  </strong>
                 </div>
               </div>
             </div>
 
-            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-3">
+            <div className="px-5 py-3 border-t border-[#b8d3c9] bg-[#edf6f2] flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+                className="px-4 py-1.5 text-xs font-bold text-slate-700 bg-white border border-[#9fc4b7] cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg"
+                className="px-5 py-1.5 text-xs font-bold text-white bg-[#3f967f] hover:bg-[#2f7a66] cursor-pointer"
               >
                 Guardar Ingreso y Sumar Stock
               </button>
