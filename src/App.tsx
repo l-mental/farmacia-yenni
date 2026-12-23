@@ -1,111 +1,196 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ClipboardList,
+  Bell,
+  Boxes,
   Home,
   LogOut,
   Menu,
-  Package,
+  Moon,
   PackagePlus,
   Receipt,
   Settings,
+  ShieldCheck,
   ShoppingCart,
+  Sun,
   Users,
   X,
 } from 'lucide-react';
+import { AlertsModal } from './components/AlertsModal';
+import { AlertsPrintReport } from './components/AlertsPrintReport';
 import { DashboardView } from './components/DashboardView';
 import { InventoryView } from './components/InventoryView';
+import { InvoicePrintDocument, PrintFormat } from './components/InvoicePrintDocument';
 import { LoginView } from './components/LoginView';
 import { PosInvoiceView } from './components/PosInvoiceView';
 import { ProductEntriesView } from './components/ProductEntriesView';
 import { SalesRegistryView } from './components/SalesRegistryView';
 import { SettingsView } from './components/SettingsView';
+import { TicketPreviewModal } from './components/TicketPreviewModal';
 import { UsersView } from './components/UsersView';
 import { usePharmacyStore } from './hooks/usePharmacyStore';
-import { ActiveModule } from './types/pharmacy';
+import { ActiveModule, SalesPeriod } from './types/pharmacy';
+import { canAccessModule, canEditInventory, ROLE_LABELS } from './utils/auth';
 import {
-  canAccessModule,
-  canEditInventory,
-  getInitials,
-  ROLE_LABELS,
-} from './utils/auth';
+  computeInventoryAlerts,
+  filterSalesByPeriod,
+  formatMoney,
+} from './utils/pharmacyMath';
 
 interface NavItem {
   id: ActiveModule;
   label: string;
   title: string;
-  group: 'operacion' | 'gestion';
   icon: React.ComponentType<{ className?: string }>;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'dashboard', label: 'Inicio', title: 'PANEL GENERAL', group: 'operacion', icon: Home },
-  { id: 'pos', label: 'Factura', title: 'FACTURA', group: 'operacion', icon: ShoppingCart },
-  { id: 'inventory', label: 'Inventario', title: 'INVENTARIO', group: 'operacion', icon: Package },
-  {
-    id: 'entries',
-    label: 'Ingreso Productos',
-    title: 'INGRESO DE PRODUCTOS',
-    group: 'operacion',
-    icon: PackagePlus,
-  },
-  {
-    id: 'sales',
-    label: 'Registro Ventas',
-    title: 'REGISTRO DE VENTAS',
-    group: 'operacion',
-    icon: ClipboardList,
-  },
-  {
-    id: 'users',
-    label: 'Usuarios',
-    title: 'USUARIOS Y PERMISOS',
-    group: 'gestion',
-    icon: Users,
-  },
+  { id: 'pos', label: 'Punto de Venta', title: 'Punto de Venta', icon: ShoppingCart },
+  { id: 'sales', label: 'Facturas y Cobros', title: 'Facturas y Cobros', icon: Receipt },
+  { id: 'inventory', label: 'Inventario Médico', title: 'Inventario Médico', icon: Boxes },
+  { id: 'entries', label: 'Compras / Ingresos', title: 'Compras e Ingresos', icon: PackagePlus },
+  { id: 'dashboard', label: 'Resumen General', title: 'Resumen General', icon: Home },
+  { id: 'users', label: 'Usuarios', title: 'Usuarios y Permisos', icon: Users },
   {
     id: 'settings',
-    label: 'Configuración',
-    title: 'CONFIGURACIÓN Y RESPALDO',
-    group: 'gestion',
+    label: 'Acceso, Roles y Ajustes',
+    title: 'Acceso, Roles y Ajustes',
     icon: Settings,
   },
 ];
 
+const SALES_PERIODS: Array<{ id: SalesPeriod; label: string }> = [
+  { id: 'diaria', label: 'Diaria' },
+  { id: 'semanal', label: 'Semanal' },
+  { id: 'mensual', label: 'Mensual' },
+  { id: 'bimestral', label: 'Bimestral' },
+  { id: 'trimestral', label: 'Trimestral' },
+  { id: 'semestral', label: 'Semestral' },
+  { id: 'anual', label: 'Anual' },
+];
+
+type ActivePrintJob =
+  | { kind: 'alerts'; generatedAt: string }
+  | { kind: 'invoice'; invoiceNumber: number; format: PrintFormat };
+
 export default function App() {
-  const [activeModule, setActiveModule] = useState<ActiveModule>('inventory');
+  const [activeModule, setActiveModule] = useState<ActiveModule>('pos');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [salesPeriod, setSalesPeriod] = useState<SalesPeriod>('mensual');
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [reportGeneratedAt, setReportGeneratedAt] = useState(() =>
+    new Date().toISOString().slice(0, 16)
+  );
+
+  // Centralized Print State — rendered strictly OUTSIDE `.no-print`
+  const [printJob, setPrintJob] = useState<ActivePrintJob>({
+    kind: 'alerts',
+    generatedAt: new Date().toISOString().slice(0, 16),
+  });
+
+  // Centralized Ticket Preview Modal (for POS & Sales Registry)
+  const [ticketModal, setTicketModal] = useState<{
+    open: boolean;
+    invoiceNumber: number;
+    format: PrintFormat;
+    bannerText?: string;
+  }>({
+    open: false,
+    invoiceNumber: 0,
+    format: 'ticket80',
+  });
 
   const store = usePharmacyStore();
+  const intervalMinutes = Math.max(1, store.config.alertSettings.intervalMinutes || 30);
+  const [nextAlertSeconds, setNextAlertSeconds] = useState(intervalMinutes * 60);
+
+  const alertsSummary = useMemo(
+    () => computeInventoryAlerts(store.inventory, store.config.alertSettings),
+    [store.inventory, store.config.alertSettings]
+  );
+
+  const alertsRef = useRef(alertsSummary);
+  alertsRef.current = alertsSummary;
+  const alertsOpenRef = useRef(alertsOpen);
+  alertsOpenRef.current = alertsOpen;
+
+  // Reset countdown whenever admin changes interval or enables alerts
+  useEffect(() => {
+    setNextAlertSeconds(intervalMinutes * 60);
+  }, [intervalMinutes, store.config.alertSettings.enabled]);
+
+  // Scheduled periodic alert popup timer
+  useEffect(() => {
+    if (!store.currentUser || !store.config.alertSettings.enabled) return;
+
+    const tick = window.setInterval(() => {
+      setNextAlertSeconds((prev) => {
+        if (prev <= 1) {
+          if (alertsRef.current.totalCount > 0 && !alertsOpenRef.current) {
+            setReportGeneratedAt(new Date().toISOString().slice(0, 16));
+            setAlertsOpen(true);
+          }
+          return intervalMinutes * 60;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(tick);
+  }, [store.currentUser, store.config.alertSettings.enabled, intervalMinutes]);
+
+  const periodStats = useMemo(() => {
+    const filtered = filterSalesByPeriod(store.sales, salesPeriod);
+    const total = filtered.reduce((acc, s) => acc + s.total, 0);
+    const invoicesCount = new Set(filtered.map((s) => s.numFactura)).size;
+    return { total, invoicesCount };
+  }, [store.sales, salesPeriod]);
+
+  const todayStats = useMemo(() => {
+    const filtered = filterSalesByPeriod(store.sales, 'diaria');
+    return filtered.reduce((acc, s) => acc + s.total, 0);
+  }, [store.sales]);
+
+  const triggerPrint = useCallback((job: ActivePrintJob) => {
+    setPrintJob(job);
+    // Double rAF guarantees React commits the print-only DOM before opening print dialog
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        window.print();
+      });
+    });
+  }, []);
+
+  const handleOpenInvoiceTicket = useCallback(
+    (invoiceNumber: number, format: PrintFormat = 'ticket80', bannerText?: string) => {
+      setTicketModal({ open: true, invoiceNumber, format, bannerText });
+    },
+    []
+  );
+
+  const activePrintInvoiceRows = useMemo(() => {
+    if (printJob.kind !== 'invoice') return [];
+    return store.sales.filter((s) => s.numFactura === printJob.invoiceNumber);
+  }, [printJob, store.sales]);
+
+  const ticketModalRows = useMemo(() => {
+    if (!ticketModal.open) return [];
+    return store.sales.filter((s) => s.numFactura === ticketModal.invoiceNumber);
+  }, [ticketModal.open, ticketModal.invoiceNumber, store.sales]);
 
   // Gate application behind authentication screen
   if (!store.currentUser) {
-    return (
-      <LoginView
-        config={store.config}
-        onLogin={store.login}
-      />
-    );
+    return <LoginView config={store.config} onLogin={store.login} />;
   }
 
   const currentUser = store.currentUser;
+  const isAdmin = currentUser.role === 'admin';
   const visibleNav = NAV_ITEMS.filter((item) =>
     canAccessModule(currentUser.role, item.id)
   );
   const effectiveModule: ActiveModule = canAccessModule(currentUser.role, activeModule)
     ? activeModule
-    : 'dashboard';
-
-  const currentNav =
-    visibleNav.find((n) => n.id === effectiveModule) ?? visibleNav[0];
-  const HeaderIcon = currentNav.icon;
-  const operationNav = visibleNav.filter((n) => n.group === 'operacion');
-  const managementNav = visibleNav.filter((n) => n.group === 'gestion');
-
-  const todayFormatted = new Date().toLocaleDateString('es-BO', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  });
+    : 'pos';
+  const currentNav = visibleNav.find((n) => n.id === effectiveModule) ?? visibleNav[0];
 
   const handleSelectModule = (mod: ActiveModule) => {
     if (!canAccessModule(currentUser.role, mod)) return;
@@ -115,244 +200,451 @@ export default function App() {
 
   const handleLogout = () => {
     setMobileMenuOpen(false);
-    setActiveModule('inventory');
+    setAlertsOpen(false);
+    setTicketModal((prev) => ({ ...prev, open: false }));
+    setActiveModule('pos');
     store.logout();
   };
 
-  const isFullHeightSheet =
+  const handleOpenAlerts = () => {
+    const now = new Date().toISOString().slice(0, 16);
+    setReportGeneratedAt(now);
+    setAlertsOpen(true);
+  };
+
+  const handleCloseAlerts = () => {
+    setAlertsOpen(false);
+    setNextAlertSeconds(intervalMinutes * 60);
+  };
+
+  const handlePrintAlertsPdf = () => {
+    const now = new Date().toISOString().slice(0, 16);
+    setReportGeneratedAt(now);
+    triggerPrint({ kind: 'alerts', generatedAt: now });
+  };
+
+  const isFullHeightView =
+    effectiveModule === 'pos' ||
     effectiveModule === 'inventory' ||
     effectiveModule === 'entries' ||
     effectiveModule === 'sales';
 
-  const renderNavSection = (label: string, items: NavItem[]) => {
-    if (items.length === 0) return null;
-    return (
-      <div className="space-y-1">
-        <p className="px-3 pb-1 text-[11px] font-bold text-white/65 uppercase tracking-wide">
-          {label}
-        </p>
-        {items.map((item) => {
-          const Icon = item.icon;
-          const isActive = effectiveModule === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => handleSelectModule(item.id)}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 text-[13px] transition-colors whitespace-nowrap cursor-pointer border ${
-                isActive
-                  ? 'bg-white text-[#246655] font-bold border-white shadow-sm'
-                  : 'text-white/95 hover:bg-[#317c68] border-transparent font-normal'
-              }`}
-            >
+  const renderSidebarNav = () => (
+    <nav className="flex-1 min-h-0 overflow-y-auto sidebar-scroll px-3 py-4 space-y-1">
+      {visibleNav.map((item) => {
+        const Icon = item.icon;
+        const isActive = effectiveModule === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => handleSelectModule(item.id)}
+            className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-lg text-[13px] transition-colors whitespace-nowrap cursor-pointer min-h-[40px] ${
+              isActive
+                ? 'bg-[#0d9488]/15 text-[#0f766e] dark:text-[#2dd4bf] font-semibold'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#162235] font-medium'
+            }`}
+          >
+            <span className="flex items-center gap-3 min-w-0">
               <Icon
                 className={`w-4 h-4 shrink-0 ${
-                  isActive ? 'text-[#246655]' : 'text-[#ffe66d]'
+                  isActive
+                    ? 'text-[#0d9488] dark:text-[#2dd4bf]'
+                    : 'text-slate-400 dark:text-slate-400'
                 }`}
               />
               <span className="truncate">{item.label}</span>
-            </button>
-          );
-        })}
+            </span>
+            {item.id === 'inventory' && alertsSummary.totalCount > 0 && (
+              <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400 tabular-nums shrink-0">
+                {alertsSummary.totalCount}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </nav>
+  );
+
+  const renderSidebarFooter = () => (
+    <div className="shrink-0 border-t border-slate-200 dark:border-[#1c2b42] bg-slate-50/70 dark:bg-[#0b1320] p-3.5 space-y-3">
+      <div className="px-1">
+        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+          Ventas de hoy (Total)
+        </p>
+        <p className="text-[18px] font-bold text-slate-900 dark:text-white tabular-nums leading-tight mt-0.5">
+          {formatMoney(todayStats, store.config.moneda)}
+        </p>
       </div>
-    );
-  };
+
+      <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-[#1c2b42]">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-full bg-[#0d9488]/15 text-[#0f766e] dark:text-[#2dd4bf] flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+              {currentUser.fullName}
+            </p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              {ROLE_LABELS[currentUser.role]}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="p-2 rounded-lg text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400 hover:bg-slate-200/70 dark:hover:bg-[#19263b] transition-colors cursor-pointer shrink-0 min-h-[36px] min-w-[36px] flex items-center justify-center"
+          title="Cerrar sesión"
+          aria-label="Cerrar sesión"
+        >
+          <LogOut className="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+  );
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex bg-white text-slate-900">
-      {/* Desktop Sidebar — Independent scroll container isolated from main content */}
-      <aside className="no-print hidden lg:flex lg:flex-col w-56 h-full bg-[#3f967f] text-white shrink-0 border-r border-[#2f7a66]">
-        <div className="px-4 h-14 border-b border-white/20 flex items-center gap-2.5 shrink-0">
-          <div className="w-7 h-7 bg-white text-[#3f967f] flex items-center justify-center font-bold text-base shrink-0">
-            +
-          </div>
-          <span className="font-bold text-[14px] text-white truncate">
-            {store.config.nombre}
-          </span>
-        </div>
-
-        <nav className="flex-1 min-h-0 overflow-y-auto sidebar-scroll px-2.5 py-4 space-y-5">
-          {renderNavSection('Operación', operationNav)}
-          {renderNavSection('Gestión', managementNav)}
-        </nav>
-
-        {/* Active User Footer */}
-        <div className="p-2.5 border-t border-white/20 space-y-2 shrink-0 bg-[#358570]">
-          <div className="flex items-center gap-2.5 px-1.5 py-1">
-            <div className="w-8 h-8 rounded-full bg-white text-[#246655] text-xs font-bold flex items-center justify-center shrink-0">
-              {getInitials(currentUser.fullName)}
+    <>
+      <div className="no-print h-screen w-screen overflow-hidden flex bg-[#f4f7f9] dark:bg-[#070e18] text-slate-900 dark:text-slate-100">
+        {/* Desktop Sidebar — Independent scroll container isolated from modules */}
+        <aside className="hidden lg:flex lg:flex-col w-60 h-full shrink-0 bg-white dark:bg-[#0c1422] border-r border-slate-200 dark:border-[#1c2b42]">
+          <div className="px-4 h-16 border-b border-slate-200 dark:border-[#1c2b42] flex items-center gap-3 shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#0d9488]/15 border border-[#0d9488]/30 text-[#0d9488] dark:text-[#2dd4bf] flex items-center justify-center font-bold text-xl shrink-0">
+              +
             </div>
             <div className="min-w-0">
-              <p className="text-[12px] font-bold text-white truncate">
-                {currentUser.fullName}
+              <p className="font-bold text-[14px] text-slate-900 dark:text-white truncate leading-tight">
+                {store.config.nombre}
               </p>
-              <p className="text-[11px] text-white/80 truncate">
-                {ROLE_LABELS[currentUser.role]}
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                Sucursal Única · Bolivia
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[12px] font-bold text-white bg-[#266554] hover:bg-[#1f5345] transition-colors cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Cerrar sesión
-          </button>
-        </div>
-      </aside>
 
-      {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div className="no-print fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-slate-900/50"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <aside className="relative w-60 max-w-[82vw] h-full bg-[#3f967f] text-white flex flex-col z-10">
-            <div className="px-4 h-14 border-b border-white/20 flex items-center justify-between shrink-0">
-              <span className="font-bold text-[14px] text-white truncate">
-                {store.config.nombre}
-              </span>
+          {renderSidebarNav()}
+          {renderSidebarFooter()}
+        </aside>
+
+        {/* Mobile Drawer */}
+        {mobileMenuOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden flex">
+            <div
+              className="fixed inset-0 bg-slate-950/60"
+              onClick={() => setMobileMenuOpen(false)}
+            />
+            <aside className="relative w-64 max-w-[82vw] h-full bg-white dark:bg-[#0c1422] border-r border-slate-200 dark:border-[#1c2b42] flex flex-col z-10">
+              <div className="px-4 h-16 border-b border-slate-200 dark:border-[#1c2b42] flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-[#0d9488]/15 text-[#0d9488] dark:text-[#2dd4bf] flex items-center justify-center font-bold text-lg shrink-0">
+                    +
+                  </div>
+                  <span className="font-bold text-[14px] truncate">
+                    {store.config.nombre}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white cursor-pointer"
+                  aria-label="Cerrar menú"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              {renderSidebarNav()}
+              {renderSidebarFooter()}
+            </aside>
+          </div>
+        )}
+
+        {/* Right Column — Top Header + Module Viewport */}
+        <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+          <header className="min-h-16 py-2 bg-white dark:bg-[#0c1422] border-b border-slate-200 dark:border-[#1c2b42] px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-3 shrink-0">
+            {/* Left: Menu trigger + Page title */}
+            <div className="flex items-center gap-2.5 min-w-0 shrink">
               <button
                 type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                className="p-1 text-white/85 hover:text-white cursor-pointer"
+                onClick={() => setMobileMenuOpen(true)}
+                className="lg:hidden p-2 -ml-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#162235] cursor-pointer min-h-[40px] min-w-[40px] flex items-center justify-center shrink-0"
+                aria-label="Abrir menú"
               >
-                <X className="w-5 h-5" />
+                <Menu className="w-5 h-5" />
               </button>
+              <div className="min-w-0">
+                <h1 className="text-[14px] sm:text-[16px] font-bold text-slate-900 dark:text-white truncate leading-tight">
+                  {currentNav.title}
+                </h1>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate hidden sm:block">
+                  {currentUser.fullName} · {ROLE_LABELS[currentUser.role]}
+                </p>
+              </div>
             </div>
-            <nav className="flex-1 min-h-0 overflow-y-auto sidebar-scroll px-2.5 py-4 space-y-5">
-              {renderNavSection('Operación', operationNav)}
-              {renderNavSection('Gestión', managementNav)}
-            </nav>
-            <div className="p-2.5 border-t border-white/20 space-y-2 shrink-0 bg-[#358570]">
+
+            {/* Center: Period Filter on xl+ */}
+            <div className="hidden xl:flex items-center gap-2.5 bg-slate-100 dark:bg-[#111c2d] border border-slate-200 dark:border-[#20304a] rounded-xl px-2 py-1.5 min-w-0">
+              <div className="flex items-center gap-0.5">
+                {SALES_PERIODS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setSalesPeriod(p.id)}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      salesPeriod === p.id
+                        ? 'bg-[#0d9488] text-white'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              <div className="h-4 w-px bg-slate-300 dark:bg-[#243652]" />
+              <div className="flex items-baseline gap-1.5 pr-1.5 whitespace-nowrap tabular-nums">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Total:
+                </span>
+                <span className="text-[13px] font-bold text-[#0f766e] dark:text-[#2dd4bf]">
+                  {formatMoney(periodStats.total, store.config.moneda)}
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  ({periodStats.invoicesCount})
+                </span>
+              </div>
+            </div>
+
+            {/* Right: Alerts, Light/Dark Toggle, Logout — uniform responsive h-9/h-10 buttons */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleOpenAlerts}
+                className={`inline-flex items-center justify-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-lg text-xs font-bold border transition-colors whitespace-nowrap cursor-pointer ${
+                  alertsSummary.totalCount > 0
+                    ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-500/20'
+                    : 'bg-slate-100 dark:bg-[#131e30] border-slate-200 dark:border-[#24354f] text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-[#1b2940]'
+                }`}
+              >
+                <Bell className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">Alertas</span>
+                <span className="tabular-nums">({alertsSummary.totalCount})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={store.toggleTheme}
+                className="inline-flex items-center justify-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-[#24354f] bg-slate-100 dark:bg-[#131e30] text-slate-700 dark:text-amber-300 hover:bg-slate-200/70 dark:hover:bg-[#1b2940] transition-colors whitespace-nowrap cursor-pointer"
+                title={store.theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+                aria-label={store.theme === 'dark' ? 'Modo Claro' : 'Modo Oscuro'}
+              >
+                {store.theme === 'dark' ? (
+                  <>
+                    <Sun className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden md:inline">Modo Claro</span>
+                  </>
+                ) : (
+                  <>
+                    <Moon className="w-3.5 h-3.5 shrink-0 text-slate-700" />
+                    <span className="hidden md:inline">Modo Oscuro</span>
+                  </>
+                )}
+              </button>
+
               <button
                 type="button"
                 onClick={handleLogout}
-                className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[12px] font-bold text-white bg-[#266554]"
+                className="inline-flex items-center justify-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-[#24354f] bg-slate-100 dark:bg-[#131e30] text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-[#1b2940] transition-colors whitespace-nowrap cursor-pointer"
+                aria-label="Salir"
               >
-                <LogOut className="w-3.5 h-3.5" />
-                Cerrar sesión
+                <LogOut className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden md:inline">Salir</span>
               </button>
             </div>
-          </aside>
-        </div>
-      )}
+          </header>
 
-      {/* Right Column — Independent Header + Scrollable Module Viewport */}
-      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
-        {/* Classic Sage-Emerald Module Header Bar */}
-        <header className="no-print h-14 bg-[#3f967f] text-white px-4 flex items-center justify-between gap-4 shrink-0 border-b border-[#2f7a66]">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-1.5 -ml-1 text-white hover:bg-[#317c68] cursor-pointer"
-              aria-label="Abrir menú"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <HeaderIcon className="w-5 h-5 text-white shrink-0 hidden sm:block" />
-            <h1 className="font-bold text-[18px] sm:text-[20px] tracking-wide uppercase truncate">
-              {currentNav.title}
-            </h1>
+          {/* Compact Scrollable Period Bar for < xl screens */}
+          <div className="xl:hidden bg-white dark:bg-[#0c1422] border-b border-slate-200 dark:border-[#1c2b42] px-3 py-2 flex items-center justify-between gap-2 overflow-x-auto sheet-scroll shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
+              {SALES_PERIODS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setSalesPeriod(p.id)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer ${
+                    salesPeriod === p.id
+                      ? 'bg-[#0d9488] text-white'
+                      : 'bg-slate-100 dark:bg-[#142033] text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-baseline gap-1 pl-2 whitespace-nowrap tabular-nums shrink-0 text-xs">
+              <span className="font-bold text-[#0f766e] dark:text-[#2dd4bf]">
+                {formatMoney(periodStats.total, store.config.moneda)}
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                ({periodStats.invoicesCount})
+              </span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-4 shrink-0">
-            <span className="hidden sm:inline text-[12px] font-bold text-white/95 whitespace-nowrap">
-              FECHA: {todayFormatted}
-            </span>
-            {effectiveModule !== 'pos' && (
-              <button
-                type="button"
-                onClick={() => handleSelectModule('pos')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-bold text-[#225849] bg-white hover:bg-[#e3f2ec] cursor-pointer whitespace-nowrap"
-              >
-                <Receipt className="w-3.5 h-3.5" />
-                Ir a Factura
-              </button>
+          {/* Independent Module Viewport */}
+          <main
+            className={`flex-1 min-h-0 min-w-0 ${
+              isFullHeightView
+                ? 'overflow-hidden p-2.5 sm:p-4 flex flex-col'
+                : 'overflow-y-auto sheet-scroll p-3 sm:p-5'
+            }`}
+          >
+            {effectiveModule === 'pos' && (
+              <PosInvoiceView
+                config={store.config}
+                currentUser={currentUser}
+                inventory={store.inventory}
+                draft={store.invoiceDraft}
+                heldInvoices={store.heldInvoices}
+                onUpdateDraft={store.updateInvoiceDraft}
+                onNewInvoice={store.createNewInvoice}
+                onSaveSale={store.saveInvoiceSale}
+                onHoldInvoice={store.holdCurrentInvoice}
+                onRestoreHeld={store.restoreHeldInvoice}
+                onDeleteHeld={store.deleteHeldInvoice}
+                onAddQuickProduct={store.addInventoryItem}
+                onOpenTicketPreview={handleOpenInvoiceTicket}
+                onGoToSales={() => handleSelectModule('sales')}
+              />
             )}
-          </div>
-        </header>
 
-        {/* Independent Module Scroll Container */}
-        <main
-          className={`flex-1 min-h-0 min-w-0 bg-white ${
-            isFullHeightSheet
-              ? 'overflow-hidden p-3 flex flex-col'
-              : 'overflow-y-auto sheet-scroll p-3 sm:p-4'
-          }`}
-        >
-          {effectiveModule === 'dashboard' && (
-            <DashboardView
-              config={store.config}
-              currentUser={currentUser}
-              inventory={store.inventory}
-              entries={store.entries}
-              sales={store.sales}
-              onNavigate={handleSelectModule}
-            />
-          )}
+            {effectiveModule === 'dashboard' && (
+              <DashboardView
+                config={store.config}
+                currentUser={currentUser}
+                inventory={store.inventory}
+                entries={store.entries}
+                sales={store.sales}
+                onNavigate={handleSelectModule}
+                onOpenAlerts={handleOpenAlerts}
+              />
+            )}
 
-          {effectiveModule === 'pos' && (
-            <PosInvoiceView
-              config={store.config}
-              inventory={store.inventory}
-              draft={store.invoiceDraft}
-              onUpdateDraft={store.updateInvoiceDraft}
-              onNewInvoice={store.createNewInvoice}
-              onSaveSale={store.saveInvoiceSale}
-            />
-          )}
+            {effectiveModule === 'inventory' && (
+              <InventoryView
+                config={store.config}
+                inventory={store.inventory}
+                canEdit={canEditInventory(currentUser.role)}
+                onUpdateItem={store.updateInventoryItem}
+                onAddItem={store.addInventoryItem}
+                onOpenAlerts={handleOpenAlerts}
+              />
+            )}
 
-          {effectiveModule === 'inventory' && (
-            <InventoryView
-              config={store.config}
-              inventory={store.inventory}
-              canEdit={canEditInventory(currentUser.role)}
-              onUpdateItem={store.updateInventoryItem}
-              onAddItem={store.addInventoryItem}
-            />
-          )}
+            {effectiveModule === 'entries' && (
+              <ProductEntriesView
+                config={store.config}
+                defaultPersonal={currentUser.fullName}
+                entries={store.entries}
+                inventory={store.inventory}
+                nextRegFac={store.nextRegFac}
+                onAddEntry={store.addProductEntry}
+              />
+            )}
 
-          {effectiveModule === 'entries' && (
-            <ProductEntriesView
-              config={store.config}
-              defaultPersonal={currentUser.fullName}
-              entries={store.entries}
-              inventory={store.inventory}
-              nextRegFac={store.nextRegFac}
-              onAddEntry={store.addProductEntry}
-            />
-          )}
+            {effectiveModule === 'sales' && (
+              <SalesRegistryView
+                config={store.config}
+                sales={store.sales}
+                onOpenTicketPreview={handleOpenInvoiceTicket}
+              />
+            )}
 
-          {effectiveModule === 'sales' && (
-            <SalesRegistryView config={store.config} sales={store.sales} />
-          )}
+            {effectiveModule === 'users' && (
+              <UsersView
+                users={store.users}
+                currentUser={currentUser}
+                onCreateUser={store.createUser}
+                onUpdateUser={store.updateUser}
+                onResetPassword={store.resetUserPassword}
+                onDeleteUser={store.deleteUser}
+              />
+            )}
 
-          {effectiveModule === 'users' && (
-            <UsersView
-              users={store.users}
-              currentUser={currentUser}
-              onCreateUser={store.createUser}
-              onUpdateUser={store.updateUser}
-              onResetPassword={store.resetUserPassword}
-              onDeleteUser={store.deleteUser}
-            />
-          )}
-
-          {effectiveModule === 'settings' && (
-            <SettingsView
-              config={store.config}
-              onSaveConfig={store.updateConfig}
-              onExportBackup={store.exportBackupJSON}
-              onImportBackup={store.importBackupJSON}
-              onResetDemo={store.resetDemoData}
-            />
-          )}
-        </main>
+            {effectiveModule === 'settings' && (
+              <SettingsView
+                config={store.config}
+                isAdmin={isAdmin}
+                nextAlertSeconds={nextAlertSeconds}
+                onSaveConfig={store.updateConfig}
+                onSaveAlertSettings={store.updateAlertSettings}
+                onTestAlertNow={handleOpenAlerts}
+                onExportBackup={store.exportBackupJSON}
+                onImportBackup={store.importBackupJSON}
+                onResetDemo={store.resetDemoData}
+              />
+            )}
+          </main>
+        </div>
       </div>
-    </div>
+
+      {/* Scheduled Alerts Modal */}
+      <AlertsModal
+        open={alertsOpen}
+        config={store.config}
+        currentUser={currentUser}
+        alerts={alertsSummary}
+        generatedAt={reportGeneratedAt}
+        isAdmin={isAdmin}
+        nextAlertSeconds={nextAlertSeconds}
+        onClose={handleCloseAlerts}
+        onSaveSettings={(settings) => {
+          store.updateAlertSettings(settings);
+          setNextAlertSeconds(Math.max(1, settings.intervalMinutes) * 60);
+        }}
+        onPrintPdf={handlePrintAlertsPdf}
+        onGoToInventory={() => handleSelectModule('inventory')}
+      />
+
+      {/* Unified Thermal Ticket / A4 Invoice Preview Modal */}
+      <TicketPreviewModal
+        open={ticketModal.open}
+        config={store.config}
+        invoiceNumber={ticketModal.invoiceNumber}
+        rows={ticketModalRows}
+        format={ticketModal.format}
+        bannerText={ticketModal.bannerText}
+        onChangeFormat={(fmt) =>
+          setTicketModal((prev) => ({ ...prev, format: fmt }))
+        }
+        onPrint={() =>
+          triggerPrint({
+            kind: 'invoice',
+            invoiceNumber: ticketModal.invoiceNumber,
+            format: ticketModal.format,
+          })
+        }
+        onClose={() => setTicketModal((prev) => ({ ...prev, open: false }))}
+      />
+
+      {/* Dedicated Print-Only Root (strictly outside `.no-print` so ALL printing works!) */}
+      <div className="print-only-root">
+        {printJob.kind === 'alerts' && (
+          <AlertsPrintReport
+            config={store.config}
+            currentUser={currentUser}
+            alerts={alertsSummary}
+            generatedAt={printJob.generatedAt}
+          />
+        )}
+        {printJob.kind === 'invoice' && (
+          <InvoicePrintDocument
+            config={store.config}
+            invoiceNumber={printJob.invoiceNumber}
+            rows={activePrintInvoiceRows}
+            format={printJob.format}
+          />
+        )}
+      </div>
+    </>
   );
 }

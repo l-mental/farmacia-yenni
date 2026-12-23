@@ -7,13 +7,16 @@ import {
   INITIAL_SALES,
 } from '../data/seedData';
 import {
+  AlertSettings,
   AppUser,
+  HeldInvoice,
   InventoryItem,
   InvoiceDraft,
   PharmacyConfig,
   ProductEntry,
   PublicUser,
   SaleRecord,
+  ThemeMode,
   UserRole,
 } from '../types/pharmacy';
 import {
@@ -32,9 +35,11 @@ interface PharmacyPersistedState {
   entries: ProductEntry[];
   sales: SaleRecord[];
   invoiceDraft: InvoiceDraft;
+  heldInvoices: HeldInvoice[];
   nextInvoiceNumber: number;
   nextRegFac: number;
   users: AppUser[];
+  theme: ThemeMode;
 }
 
 function getCurrentLocalDateTimeInput(): string {
@@ -67,15 +72,26 @@ function loadInitialState(): PharmacyPersistedState {
         const saleIds = new Set(parsed.sales.map((s) => s.id));
         const missingSales = INITIAL_SALES.filter((s) => !saleIds.has(s.id));
 
+        const mergedConfig: PharmacyConfig = {
+          ...DEFAULT_PHARMACY_CONFIG,
+          ...parsed.config,
+          alertSettings: {
+            ...DEFAULT_PHARMACY_CONFIG.alertSettings,
+            ...(parsed.config.alertSettings ?? {}),
+          },
+        };
+
         return {
-          config: parsed.config,
+          config: mergedConfig,
           inventory: [...parsed.inventory, ...missingInv],
           entries: [...parsed.entries, ...missingEntries],
           sales: [...parsed.sales, ...missingSales],
           invoiceDraft: parsed.invoiceDraft ?? INITIAL_INVOICE_DRAFT,
+          heldInvoices: Array.isArray(parsed.heldInvoices) ? parsed.heldInvoices : [],
           nextInvoiceNumber: parsed.nextInvoiceNumber ?? 1908,
           nextRegFac: parsed.nextRegFac ?? 1478,
           users: Array.isArray(parsed.users) ? parsed.users : [],
+          theme: parsed.theme === 'light' ? 'light' : 'dark',
         };
       }
     }
@@ -89,9 +105,11 @@ function loadInitialState(): PharmacyPersistedState {
     entries: INITIAL_ENTRIES,
     sales: INITIAL_SALES,
     invoiceDraft: INITIAL_INVOICE_DRAFT,
+    heldInvoices: [],
     nextInvoiceNumber: 1908,
     nextRegFac: 1478,
     users: [],
+    theme: 'dark',
   };
 }
 
@@ -147,6 +165,16 @@ export function usePharmacyStore() {
       // Ignore storage quota issues gracefully
     }
   }, [state]);
+
+  // Sync Tailwind v4 class-based dark mode with <html>
+  useEffect(() => {
+    const root = document.documentElement;
+    if (state.theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+  }, [state.theme]);
 
   const currentUser: PublicUser | null = currentUserId
     ? (() => {
@@ -656,7 +684,97 @@ export function usePharmacyStore() {
   }, []);
 
   const updateConfig = useCallback((config: PharmacyConfig) => {
-    setState((prev) => ({ ...prev, config }));
+    setState((prev) => ({
+      ...prev,
+      config: {
+        ...config,
+        alertSettings: {
+          ...DEFAULT_PHARMACY_CONFIG.alertSettings,
+          ...(config.alertSettings ?? prev.config.alertSettings),
+        },
+      },
+    }));
+  }, []);
+
+  const updateAlertSettings = useCallback((alertSettings: AlertSettings) => {
+    setState((prev) => ({
+      ...prev,
+      config: {
+        ...prev.config,
+        alertSettings: {
+          ...prev.config.alertSettings,
+          ...alertSettings,
+        },
+      },
+    }));
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      theme: prev.theme === 'dark' ? 'light' : 'dark',
+    }));
+  }, []);
+
+  const holdCurrentInvoice = useCallback((): ActionResult => {
+    if (state.invoiceDraft.items.length === 0) {
+      return { ok: false, error: 'El carrito está vacío; no hay nada para poner en espera.' };
+    }
+    setState((prev) => {
+      const activeUser = prev.users.find((u) => u.id === currentUserId);
+      const held: HeldInvoice = {
+        id: `hold-${Date.now()}`,
+        savedAt: getCurrentLocalDateTimeInput(),
+        draft: prev.invoiceDraft,
+      };
+      return {
+        ...prev,
+        heldInvoices: [held, ...prev.heldInvoices],
+        invoiceDraft: {
+          numFactura: prev.nextInvoiceNumber,
+          serie: prev.invoiceDraft.serie || '2',
+          fecha: getCurrentLocalDateTimeInput(),
+          cliente: '',
+          ciNit: '',
+          telefono: '',
+          formaPago: 'Efectivo',
+          personal: activeUser?.fullName || prev.config.defaultPersonal,
+          descuentoPorc: 0,
+          items: [],
+        },
+      };
+    });
+    return { ok: true };
+  }, [currentUserId, state.invoiceDraft.items.length]);
+
+  const restoreHeldInvoice = useCallback((holdId: string) => {
+    setState((prev) => {
+      const target = prev.heldInvoices.find((h) => h.id === holdId);
+      if (!target) return prev;
+      const remaining = prev.heldInvoices.filter((h) => h.id !== holdId);
+      const extraHold: HeldInvoice[] =
+        prev.invoiceDraft.items.length > 0
+          ? [
+              {
+                id: `hold-${Date.now()}`,
+                savedAt: getCurrentLocalDateTimeInput(),
+                draft: prev.invoiceDraft,
+              },
+            ]
+          : [];
+      return {
+        ...prev,
+        invoiceDraft: target.draft,
+        heldInvoices: [...extraHold, ...remaining],
+      };
+    });
+  }, []);
+
+  const deleteHeldInvoice = useCallback((holdId: string) => {
+    setState((prev) => ({
+      ...prev,
+      heldInvoices: prev.heldInvoices.filter((h) => h.id !== holdId),
+    }));
   }, []);
 
   const exportBackupJSON = useCallback(() => {
@@ -667,6 +785,7 @@ export function usePharmacyStore() {
       entries: state.entries,
       sales: state.sales,
       invoiceDraft: state.invoiceDraft,
+      heldInvoices: state.heldInvoices,
       nextInvoiceNumber: state.nextInvoiceNumber,
       nextRegFac: state.nextRegFac,
     };
@@ -685,15 +804,24 @@ export function usePharmacyStore() {
         return false;
       }
       setState((prev) => ({
-        config: parsed.config!,
+        config: {
+          ...DEFAULT_PHARMACY_CONFIG,
+          ...parsed.config!,
+          alertSettings: {
+            ...DEFAULT_PHARMACY_CONFIG.alertSettings,
+            ...(parsed.config!.alertSettings ?? prev.config.alertSettings),
+          },
+        },
         inventory: parsed.inventory!,
         entries: parsed.entries!,
         sales: parsed.sales!,
         invoiceDraft: parsed.invoiceDraft ?? prev.invoiceDraft,
+        heldInvoices: Array.isArray(parsed.heldInvoices) ? parsed.heldInvoices : prev.heldInvoices,
         nextInvoiceNumber: parsed.nextInvoiceNumber ?? prev.nextInvoiceNumber,
         nextRegFac: parsed.nextRegFac ?? prev.nextRegFac,
         // Preserve existing local accounts instead of overwriting with untrusted backup JSON
         users: prev.users,
+        theme: prev.theme,
       }));
       return true;
     } catch {
@@ -708,9 +836,11 @@ export function usePharmacyStore() {
       entries: INITIAL_ENTRIES,
       sales: INITIAL_SALES,
       invoiceDraft: INITIAL_INVOICE_DRAFT,
+      heldInvoices: [],
       nextInvoiceNumber: 1908,
       nextRegFac: 1478,
       users: prev.users,
+      theme: prev.theme,
     }));
   }, []);
 
@@ -720,8 +850,10 @@ export function usePharmacyStore() {
     entries: state.entries,
     sales: state.sales,
     invoiceDraft: state.invoiceDraft,
+    heldInvoices: state.heldInvoices,
     nextInvoiceNumber: state.nextInvoiceNumber,
     nextRegFac: state.nextRegFac,
+    theme: state.theme,
     users: publicUsers,
     currentUser,
     login,
@@ -733,10 +865,15 @@ export function usePharmacyStore() {
     updateInvoiceDraft,
     createNewInvoice,
     saveInvoiceSale,
+    holdCurrentInvoice,
+    restoreHeldInvoice,
+    deleteHeldInvoice,
     addProductEntry,
     updateInventoryItem,
     addInventoryItem,
     updateConfig,
+    updateAlertSettings,
+    toggleTheme,
     exportBackupJSON,
     importBackupJSON,
     resetDemoData,

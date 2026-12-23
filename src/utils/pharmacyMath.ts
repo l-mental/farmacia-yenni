@@ -1,3 +1,5 @@
+import { AlertSettings, InventoryItem, SaleRecord, SalesPeriod } from '../types/pharmacy';
+
 export type ExpiryStatus = 'expired' | 'expiring_soon' | 'valid' | 'no_date';
 
 export interface ExpiryEvaluation {
@@ -45,7 +47,11 @@ export function formatDateTimeES(isoDateTime: string): string {
   return `${dateFormatted} ${timePart.slice(0, 5)}`;
 }
 
-export function evaluateExpiry(fecVenc: string, referenceDate?: Date): ExpiryEvaluation {
+export function evaluateExpiry(
+  fecVenc: string,
+  referenceDate?: Date,
+  thresholdDays = 90
+): ExpiryEvaluation {
   if (!fecVenc || !fecVenc.trim()) {
     return {
       status: 'no_date',
@@ -77,7 +83,7 @@ export function evaluateExpiry(fecVenc: string, referenceDate?: Date): ExpiryEva
     };
   }
 
-  if (days <= 90) {
+  if (days <= thresholdDays) {
     return {
       status: 'expiring_soon',
       daysRemaining: days,
@@ -90,6 +96,137 @@ export function evaluateExpiry(fecVenc: string, referenceDate?: Date): ExpiryEva
     daysRemaining: days,
     label: `Vigente (${days} d)`,
   };
+}
+
+export interface InventoryAlertSummary {
+  outOfStock: InventoryItem[];
+  lowStock: InventoryItem[];
+  expired: Array<{ item: InventoryItem; expiry: ExpiryEvaluation }>;
+  expiringSoon: Array<{ item: InventoryItem; expiry: ExpiryEvaluation }>;
+  stockAlertsCount: number;
+  expiryAlertsCount: number;
+  totalCount: number;
+}
+
+export function computeInventoryAlerts(
+  inventory: InventoryItem[],
+  settings: AlertSettings
+): InventoryAlertSummary {
+  const outOfStock: InventoryItem[] = [];
+  const lowStock: InventoryItem[] = [];
+  const expired: Array<{ item: InventoryItem; expiry: ExpiryEvaluation }> = [];
+  const expiringSoon: Array<{ item: InventoryItem; expiry: ExpiryEvaluation }> = [];
+
+  for (const item of inventory) {
+    if (settings.includeOutOfStock && item.disponible === 0) {
+      outOfStock.push(item);
+    } else if (
+      settings.includeLowStock &&
+      item.disponible > 0 &&
+      item.min > 0 &&
+      item.disponible <= item.min
+    ) {
+      lowStock.push(item);
+    }
+
+    const expiry = evaluateExpiry(item.fecVenc, undefined, settings.expiryDaysThreshold);
+    if (item.disponible > 0) {
+      if (settings.includeExpired && expiry.status === 'expired') {
+        expired.push({ item, expiry });
+      } else if (settings.includeExpiringSoon && expiry.status === 'expiring_soon') {
+        expiringSoon.push({ item, expiry });
+      }
+    }
+  }
+
+  outOfStock.sort((a, b) => b.min - a.min || a.nombreComercial.localeCompare(b.nombreComercial));
+  lowStock.sort((a, b) => a.disponible - a.min - (b.disponible - b.min));
+  expired.sort((a, b) => (a.expiry.daysRemaining ?? 0) - (b.expiry.daysRemaining ?? 0));
+  expiringSoon.sort(
+    (a, b) => (a.expiry.daysRemaining ?? 9999) - (b.expiry.daysRemaining ?? 9999)
+  );
+
+  const stockAlertsCount = outOfStock.length + lowStock.length;
+  const expiryAlertsCount = expired.length + expiringSoon.length;
+
+  // Unique count of products with at least one alert
+  const uniqueCodes = new Set<string>();
+  outOfStock.forEach((i) => uniqueCodes.add(i.codigo));
+  lowStock.forEach((i) => uniqueCodes.add(i.codigo));
+  expired.forEach((x) => uniqueCodes.add(x.item.codigo));
+  expiringSoon.forEach((x) => uniqueCodes.add(x.item.codigo));
+
+  return {
+    outOfStock,
+    lowStock,
+    expired,
+    expiringSoon,
+    stockAlertsCount,
+    expiryAlertsCount,
+    totalCount: uniqueCodes.size,
+  };
+}
+
+export function getPeriodLabel(period: SalesPeriod): string {
+  switch (period) {
+    case 'diaria':
+      return 'Diaria';
+    case 'semanal':
+      return 'Semanal';
+    case 'mensual':
+      return 'Mensual';
+    case 'bimestral':
+      return 'Bimestral';
+    case 'trimestral':
+      return 'Trimestral';
+    case 'semestral':
+      return 'Semestral';
+    case 'anual':
+      return 'Anual';
+  }
+}
+
+export function filterSalesByPeriod(sales: SaleRecord[], period: SalesPeriod): SaleRecord[] {
+  if (sales.length === 0) return [];
+  const now = new Date();
+  now.setHours(23, 59, 59, 999);
+
+  const start = new Date(now);
+  switch (period) {
+    case 'diaria':
+      start.setHours(0, 0, 0, 0);
+      break;
+    case 'semanal':
+      start.setDate(start.getDate() - 6);
+      start.setHours(0, 0, 0, 0);
+      break;
+    case 'mensual':
+      start.setDate(start.getDate() - 29);
+      start.setHours(0, 0, 0, 0);
+      break;
+    case 'bimestral':
+      start.setDate(start.getDate() - 59);
+      start.setHours(0, 0, 0, 0);
+      break;
+    case 'trimestral':
+      start.setDate(start.getDate() - 89);
+      start.setHours(0, 0, 0, 0);
+      break;
+    case 'semestral':
+      start.setDate(start.getDate() - 179);
+      start.setHours(0, 0, 0, 0);
+      break;
+    case 'anual':
+      start.setDate(start.getDate() - 364);
+      start.setHours(0, 0, 0, 0);
+      break;
+  }
+
+  return sales.filter((row) => {
+    const dt = new Date(row.fecha);
+    if (Number.isNaN(dt.getTime())) return false;
+    return dt >= start && dt <= now;
+  });
 }
 
 export function calculateEntryFinancials(

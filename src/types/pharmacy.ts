@@ -109,6 +109,34 @@ export interface InvoiceDraft {
   items: InvoiceCartItem[];
 }
 
+export type ThemeMode = 'dark' | 'light';
+
+export type SalesPeriod =
+  | 'diaria'
+  | 'semanal'
+  | 'mensual'
+  | 'bimestral'
+  | 'trimestral'
+  | 'semestral'
+  | 'anual';
+
+export interface AlertSettings {
+  enabled: boolean;
+  intervalMinutes: number;
+  expiryDaysThreshold: number;
+  includeLowStock: boolean;
+  includeOutOfStock: boolean;
+  includeExpiringSoon: boolean;
+  includeExpired: boolean;
+  lastDismissedAt?: string;
+}
+
+export interface HeldInvoice {
+  id: string;
+  savedAt: string;
+  draft: InvoiceDraft;
+}
+
 export interface PharmacyConfig {
   nombre: string;
   direccion: string;
@@ -117,4 +145,6 @@ export interface PharmacyConfig {
   moneda: string;
   defaultPersonal: string;
   personalList: string[];
+  alertSettings: AlertSettings;
 }
+

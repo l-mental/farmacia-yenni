@@ -40,42 +40,47 @@ export const LoginView: React.FC<LoginViewProps> = ({ config, onLogin }) => {
   };
 
   return (
-    <div className="min-h-screen bg-[#f4f7f8] flex flex-col lg:flex-row items-stretch">
+    <div className="min-h-screen bg-[#070e18] text-slate-100 flex flex-col lg:flex-row items-stretch">
       {/* Left Architectural Visual Panel */}
-      <div className="relative lg:w-[50%] xl:w-[54%] min-h-[260px] lg:min-h-screen bg-[#0b3b38] overflow-hidden flex flex-col justify-between">
+      <div className="relative lg:w-[50%] xl:w-[54%] min-h-[250px] lg:min-h-screen bg-[#081524] overflow-hidden flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-[#1c2b42]">
         {!heroFailed ? (
           <img
             src={LOGIN_HERO_SRC}
             alt="Interior moderno de farmacia clínica"
             referrerPolicy="no-referrer"
             onError={() => setHeroFailed(true)}
-            className="absolute inset-0 w-full h-full object-cover object-center"
+            className="absolute inset-0 w-full h-full object-cover object-center opacity-55"
           />
         ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-[#082f2c] via-[#0f514b] to-[#115e59]" />
+          <div className="absolute inset-0 bg-gradient-to-br from-[#070e18] via-[#0b2633] to-[#0f766e]/60" />
         )}
 
-        <div className="absolute inset-0 bg-gradient-to-t from-[#062422]/90 via-[#082f2c]/45 to-[#062422]/30" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#070e18] via-[#070e18]/65 to-[#070e18]/35" />
 
         {/* Top Wordmark */}
         <div className="relative z-10 p-8 lg:p-12 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-center text-white font-bold text-lg">
+          <div className="w-10 h-10 rounded-xl bg-[#0d9488]/20 border border-[#0d9488]/40 flex items-center justify-center text-[#2dd4bf] font-bold text-xl">
             +
           </div>
-          <span className="font-display text-lg font-bold text-white tracking-tight">
-            {config.nombre}
-          </span>
+          <div>
+            <span className="text-lg font-bold text-white block leading-tight">
+              {config.nombre}
+            </span>
+            <span className="text-xs text-slate-300/80">
+              Sistema de Gestión y Punto de Venta
+            </span>
+          </div>
         </div>
 
-        {/* Bottom Editorial Statement */}
+        {/* Bottom Statement */}
         <div className="relative z-10 p-8 lg:p-12 space-y-4 max-w-xl">
-          <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-white leading-tight">
-            Control preciso de caja, inventario y vencimientos.
+          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-white leading-tight">
+            Control preciso de caja, inventario y alertas de vencimiento.
           </h1>
-          <p className="text-sm sm:text-base text-teal-50/85 leading-relaxed">
-            Gestione facturación, ingresos de proveedores y seguimiento de stock con acceso diferenciado por usuario y rol.
+          <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+            Gestione ventas rápidas, ingresos de proveedores, reportes PDF automáticos y acceso por rol desde una sola pantalla.
           </p>
-          <div className="pt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-teal-100/75 font-mono">
+          <div className="pt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 tabular-nums">
             <span>{config.direccion}</span>
             <span aria-hidden="true">·</span>
             <span>NIT {config.nit}</span>
@@ -86,26 +91,26 @@ export const LoginView: React.FC<LoginViewProps> = ({ config, onLogin }) => {
       </div>
 
       {/* Right Authentication Form Panel */}
-      <div className="flex-1 flex items-center justify-center p-6 sm:p-10 lg:p-16 bg-white">
-        <div className="w-full max-w-md space-y-8">
+      <div className="flex-1 flex items-center justify-center p-6 sm:p-10 lg:p-16 bg-[#0c1422]">
+        <div className="w-full max-w-md space-y-7">
           <div className="space-y-2">
-            <p className="text-xs font-semibold text-teal-700 tracking-wide">
+            <p className="text-xs font-semibold text-[#2dd4bf] tracking-wide">
               Acceso al sistema
             </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-slate-900">
+            <h2 className="text-2xl sm:text-3xl font-bold text-white">
               Iniciar sesión
             </h2>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Ingrese su usuario y contraseña para acceder al panel de gestión de la farmacia.
+            <p className="text-sm text-slate-400 leading-relaxed">
+              Ingrese su usuario y contraseña para acceder al punto de venta y control de farmacia.
             </p>
           </div>
 
           {error && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800"
+              className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-500/10 border border-red-500/35 text-sm text-red-300"
             >
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-400" />
               <span>{error}</span>
             </div>
           )}
@@ -114,7 +119,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ config, onLogin }) => {
             <div className="space-y-1.5">
               <label
                 htmlFor="auth-username"
-                className="block text-xs font-semibold text-slate-700"
+                className="block text-xs font-semibold text-slate-300"
               >
                 Usuario
               </label>
@@ -129,7 +134,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ config, onLogin }) => {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="Ingrese su usuario"
-                  className="w-full pl-10 pr-3.5 py-2.5 text-sm text-slate-900 bg-slate-50/70 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15 transition-colors"
+                  className="w-full pl-10 pr-3.5 py-2.5 text-sm text-white bg-[#131e30] border border-[#24354f] rounded-lg focus:outline-none focus:border-[#0d9488] transition-colors placeholder:text-slate-500"
                 />
               </div>
             </div>
@@ -137,7 +142,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ config, onLogin }) => {
             <div className="space-y-1.5">
               <label
                 htmlFor="auth-password"
-                className="block text-xs font-semibold text-slate-700"
+                className="block text-xs font-semibold text-slate-300"
               >
                 Contraseña
               </label>
@@ -151,12 +156,12 @@ export const LoginView: React.FC<LoginViewProps> = ({ config, onLogin }) => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Ingrese su contraseña"
-                  className="w-full pl-10 pr-10 py-2.5 text-sm text-slate-900 bg-slate-50/70 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15 transition-colors"
+                  className="w-full pl-10 pr-10 py-2.5 text-sm text-white bg-[#131e30] border border-[#24354f] rounded-lg focus:outline-none focus:border-[#0d9488] transition-colors placeholder:text-slate-500"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 transition-colors"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white transition-colors cursor-pointer"
                   aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                 >
                   {showPassword ? (
@@ -171,16 +176,16 @@ export const LoginView: React.FC<LoginViewProps> = ({ config, onLogin }) => {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-3 px-4 text-sm font-semibold text-white bg-[#3f967f] hover:bg-[#2f7a66] active:scale-[0.99] disabled:opacity-60 rounded-lg transition-all cursor-pointer"
+              className="w-full py-3 px-4 text-sm font-bold text-white bg-[#0d9488] hover:bg-[#0f766e] disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
             >
               {submitting ? 'Ingresando...' : 'Entrar al sistema'}
             </button>
           </form>
 
-          <div className="pt-4 border-t border-slate-200 flex items-start gap-2.5 text-xs text-slate-500">
-            <ShieldCheck className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
+          <div className="pt-4 border-t border-[#1c2b42] flex items-start gap-2.5 text-xs text-slate-400">
+            <ShieldCheck className="w-4 h-4 text-[#2dd4bf] shrink-0 mt-0.5" />
             <p className="leading-relaxed">
-              Las contraseñas se almacenan cifradas en este navegador. Puede cambiar la contraseña o crear más cuentas desde el módulo Usuarios.
+              Las contraseñas se almacenan cifradas en este navegador. Puede administrar usuarios y frecuencias de alerta desde Configuración.
             </p>
           </div>
         </div>

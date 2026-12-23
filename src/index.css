@@ -1,115 +1,200 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
     --font-display: Arial, Helvetica, sans-serif;
     --font-sans: Arial, Helvetica, sans-serif;
     --font-mono: Arial, Helvetica, sans-serif;
-    --color-emerald-brand: #3f967f;
-    --color-emerald-dark: #2f7a66;
-    --color-emerald-deep: #266554;
-    --color-emerald-soft: #e3f2ec;
-    --color-grid-border: #b8d3c9;
   }
 
-  html, body, #root {
+  html,
+  body,
+  #root {
     height: 100%;
     font-family: Arial, Helvetica, sans-serif;
   }
 
   body {
-    background-color: #ffffff;
-    color: #111827;
+    background-color: #f4f7f9;
+    color: #0f172a;
     overflow: hidden;
   }
 
-  h1, h2, h3, h4, button, input, select, textarea, table, .font-display, .font-mono {
+  html.dark body {
+    background-color: #070e18;
+    color: #e2e8f0;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  button,
+  input,
+  select,
+  textarea,
+  table,
+  .font-display,
+  .font-mono {
     font-family: Arial, Helvetica, sans-serif;
   }
 
-  .tabular-nums, .font-mono, td, th {
+  .tabular-nums,
+  .font-mono,
+  td,
+  th {
     font-variant-numeric: tabular-nums;
   }
 }
 
-/* Crisp spreadsheet scrollbars tuned to sage-emerald palette */
+/* Scrollbars tuned to dark & light pharmacy workspace */
 .sheet-scroll {
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: #7ab3a2 #edf5f2;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+html.dark .sheet-scroll {
+  scrollbar-color: #29405c transparent;
 }
 
 .sheet-scroll::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
 }
 
 .sheet-scroll::-webkit-scrollbar-track {
-  background: #edf5f2;
+  background: transparent;
 }
 
 .sheet-scroll::-webkit-scrollbar-thumb {
-  background: #7ab3a2;
-  border-radius: 5px;
-  border: 2px solid #edf5f2;
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+
+html.dark .sheet-scroll::-webkit-scrollbar-thumb {
+  background: #29405c;
 }
 
 .sheet-scroll::-webkit-scrollbar-thumb:hover {
-  background: #3f967f;
+  background: #0d9488;
 }
 
 .sidebar-scroll {
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+  scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
 }
 
 .sidebar-scroll::-webkit-scrollbar {
-  width: 6px;
+  width: 5px;
 }
 
 .sidebar-scroll::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.25);
+  background: rgba(148, 163, 184, 0.25);
   border-radius: 3px;
 }
 
-/* Spreadsheet cell utility */
-.excel-table th,
-.excel-table td {
-  border: 1px solid #b8d3c9;
-}
-
-.excel-table thead th {
-  border-color: #2f7a66;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
 
+/* Dedicated Print System (A4 PDF + 80mm / 58mm Thermal Tickets) */
+.print-only-root {
+  display: none;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
+@page ticket80 {
+  size: 80mm auto;
+  margin: 3mm;
+}
+
+@page ticket58 {
+  size: 58mm auto;
+  margin: 2mm;
+}
+
 @media print {
-  html, body, #root {
+  html,
+  body,
+  #root {
     height: auto !important;
+    min-height: 0 !important;
     overflow: visible !important;
     background: #ffffff !important;
     color: #000000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   .no-print {
     display: none !important;
   }
 
-  .print-container {
-    box-shadow: none !important;
-    border: none !important;
-    padding: 0 !important;
-    margin: 0 !important;
+  .print-only-root {
+    display: block !important;
+    background: #ffffff !important;
+    color: #000000 !important;
     width: 100% !important;
-    max-width: 100% !important;
-    overflow: visible !important;
+  }
+
+  .print-page-a4 {
+    width: 100% !important;
+    margin: 0 auto !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .print-page-ticket80 {
+    page: ticket80;
+    width: 74mm !important;
+    max-width: 74mm !important;
+    margin: 0 auto !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .print-page-ticket58 {
+    page: ticket58;
+    width: 52mm !important;
+    max-width: 52mm !important;
+    margin: 0 auto !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  table {
+    page-break-inside: auto;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  tr {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  .pdf-section {
+    page-break-inside: auto;
+    break-inside: auto;
+  }
+
+  .pdf-avoid-break {
+    page-break-inside: avoid;
+    break-inside: avoid;
   }
 }

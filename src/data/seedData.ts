@@ -11,9 +11,18 @@ export const DEFAULT_PHARMACY_CONFIG: PharmacyConfig = {
   direccion: 'CALLE 4 12 DE OCTUBRE AV FRANCO VALLE',
   telefono: '76236268',
   nit: '6720803017',
-  moneda: 'Bs.',
+  moneda: 'Bs',
   defaultPersonal: 'Jenny JT',
   personalList: ['Jenny JT', 'Dr. Carlos Mendoza', 'Dra. Sofía Quispe'],
+  alertSettings: {
+    enabled: true,
+    intervalMinutes: 30,
+    expiryDaysThreshold: 90,
+    includeLowStock: true,
+    includeOutOfStock: true,
+    includeExpiringSoon: true,
+    includeExpired: true,
+  },
 };
 
 export const INITIAL_INVENTORY: InventoryItem[] = [
