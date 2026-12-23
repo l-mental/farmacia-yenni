@@ -27,7 +27,6 @@ export type PaymentMethod =
   | 'Sin Factura'
   | 'Efectivo'
   | 'QR / Transferencia'
-  | 'Tarjeta'
   | 'Con Factura';
 
 export interface InventoryItem {

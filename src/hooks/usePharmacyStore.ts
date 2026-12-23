@@ -86,7 +86,15 @@ function loadInitialState(): PharmacyPersistedState {
           inventory: [...parsed.inventory, ...missingInv],
           entries: [...parsed.entries, ...missingEntries],
           sales: [...parsed.sales, ...missingSales],
-          invoiceDraft: parsed.invoiceDraft ?? INITIAL_INVOICE_DRAFT,
+          invoiceDraft: parsed.invoiceDraft
+            ? {
+                ...parsed.invoiceDraft,
+                formaPago:
+                  (parsed.invoiceDraft.formaPago as string) === 'Tarjeta'
+                    ? 'Efectivo'
+                    : parsed.invoiceDraft.formaPago,
+              }
+            : INITIAL_INVOICE_DRAFT,
           heldInvoices: Array.isArray(parsed.heldInvoices) ? parsed.heldInvoices : [],
           nextInvoiceNumber: parsed.nextInvoiceNumber ?? 1908,
           nextRegFac: parsed.nextRegFac ?? 1478,

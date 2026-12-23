@@ -361,47 +361,47 @@ export default function App() {
 
         {/* Right Column — Top Header + Module Viewport */}
         <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
-          <header className="min-h-16 py-2 bg-white dark:bg-[#0c1422] border-b border-slate-200 dark:border-[#1c2b42] px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-3 shrink-0">
+          <header className="h-16 bg-white dark:bg-[#0c1422] border-b border-slate-200 dark:border-[#1c2b42] px-3 sm:px-5 flex items-center justify-between gap-3 shrink-0">
             {/* Left: Menu trigger + Page title */}
-            <div className="flex items-center gap-2.5 min-w-0 shrink">
+            <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="lg:hidden p-2 -ml-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#162235] cursor-pointer min-h-[40px] min-w-[40px] flex items-center justify-center shrink-0"
+                className="lg:hidden -ml-1 h-10 w-10 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#162235] transition-colors cursor-pointer flex items-center justify-center shrink-0"
                 aria-label="Abrir menú"
               >
                 <Menu className="w-5 h-5" />
               </button>
               <div className="min-w-0">
-                <h1 className="text-[14px] sm:text-[16px] font-bold text-slate-900 dark:text-white truncate leading-tight">
+                <h1 className="text-[15px] sm:text-[17px] font-bold text-slate-900 dark:text-white truncate leading-tight">
                   {currentNav.title}
                 </h1>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate hidden sm:block">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate hidden sm:block leading-tight mt-0.5">
                   {currentUser.fullName} · {ROLE_LABELS[currentUser.role]}
                 </p>
               </div>
             </div>
 
-            {/* Center: Period Filter on xl+ */}
-            <div className="hidden xl:flex items-center gap-2.5 bg-slate-100 dark:bg-[#111c2d] border border-slate-200 dark:border-[#20304a] rounded-xl px-2 py-1.5 min-w-0">
+            {/* Center: Period Filter inline on 2xl+ where there is generous breathing room */}
+            <div className="hidden 2xl:flex items-center gap-2.5 bg-slate-100 dark:bg-[#111c2d] border border-slate-200 dark:border-[#20304a] rounded-xl p-1 shrink-0">
               <div className="flex items-center gap-0.5">
                 {SALES_PERIODS.map((p) => (
                   <button
                     key={p.id}
                     type="button"
                     onClick={() => setSalesPeriod(p.id)}
-                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`px-3 py-1.5 min-h-[32px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                       salesPeriod === p.id
                         ? 'bg-[#0d9488] text-white'
-                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-[#1a2940]'
                     }`}
                   >
                     {p.label}
                   </button>
                 ))}
               </div>
-              <div className="h-4 w-px bg-slate-300 dark:bg-[#243652]" />
-              <div className="flex items-baseline gap-1.5 pr-1.5 whitespace-nowrap tabular-nums">
+              <div className="h-5 w-px bg-slate-300 dark:bg-[#243652]" />
+              <div className="flex items-baseline gap-1.5 px-2 whitespace-nowrap tabular-nums">
                 <span className="text-[11px] text-slate-500 dark:text-slate-400">
                   Total:
                 </span>
@@ -414,7 +414,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* Right: Alerts, Light/Dark Toggle, Logout — uniform responsive h-9/h-10 buttons */}
+            {/* Right: Actions — balanced heights, zero clipping on mobile */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
@@ -424,8 +424,9 @@ export default function App() {
                     ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-500/20'
                     : 'bg-slate-100 dark:bg-[#131e30] border-slate-200 dark:border-[#24354f] text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-[#1b2940]'
                 }`}
+                title="Alertas de inventario y vencimientos"
               >
-                <Bell className="w-3.5 h-3.5 shrink-0" />
+                <Bell className="w-4 h-4 shrink-0" />
                 <span className="hidden sm:inline">Alertas</span>
                 <span className="tabular-nums">({alertsSummary.totalCount})</span>
               </button>
@@ -433,18 +434,18 @@ export default function App() {
               <button
                 type="button"
                 onClick={store.toggleTheme}
-                className="inline-flex items-center justify-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-[#24354f] bg-slate-100 dark:bg-[#131e30] text-slate-700 dark:text-amber-300 hover:bg-slate-200/70 dark:hover:bg-[#1b2940] transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 h-9 w-9 sm:w-auto sm:h-10 sm:px-3.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-[#24354f] bg-slate-100 dark:bg-[#131e30] text-slate-700 dark:text-amber-300 hover:bg-slate-200/70 dark:hover:bg-[#1b2940] transition-colors whitespace-nowrap cursor-pointer"
                 title={store.theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
                 aria-label={store.theme === 'dark' ? 'Modo Claro' : 'Modo Oscuro'}
               >
                 {store.theme === 'dark' ? (
                   <>
-                    <Sun className="w-3.5 h-3.5 shrink-0" />
+                    <Sun className="w-4 h-4 shrink-0" />
                     <span className="hidden md:inline">Modo Claro</span>
                   </>
                 ) : (
                   <>
-                    <Moon className="w-3.5 h-3.5 shrink-0 text-slate-700" />
+                    <Moon className="w-4 h-4 shrink-0 text-slate-700" />
                     <span className="hidden md:inline">Modo Oscuro</span>
                   </>
                 )}
@@ -453,35 +454,39 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex items-center justify-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-[#24354f] bg-slate-100 dark:bg-[#131e30] text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-[#1b2940] transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 h-9 w-9 sm:w-auto sm:h-10 sm:px-3.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-[#24354f] bg-slate-100 dark:bg-[#131e30] text-slate-700 dark:text-slate-200 hover:text-red-600 dark:hover:text-red-400 hover:border-red-300 dark:hover:border-red-500/40 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors whitespace-nowrap cursor-pointer"
+                title="Cerrar sesión"
                 aria-label="Salir"
               >
-                <LogOut className="w-3.5 h-3.5 shrink-0" />
+                <LogOut className="w-4 h-4 shrink-0" />
                 <span className="hidden md:inline">Salir</span>
               </button>
             </div>
           </header>
 
-          {/* Compact Scrollable Period Bar for < xl screens */}
-          <div className="xl:hidden bg-white dark:bg-[#0c1422] border-b border-slate-200 dark:border-[#1c2b42] px-3 py-2 flex items-center justify-between gap-2 overflow-x-auto sheet-scroll shrink-0">
-            <div className="flex items-center gap-1 shrink-0">
+          {/* Clean Sub-bar Period Filter for < 2xl (mobile, tablet, 1280px–1440px laptops) */}
+          <div className="2xl:hidden bg-slate-50/90 dark:bg-[#0a121e] border-b border-slate-200 dark:border-[#1c2b42] px-3 sm:px-5 py-2 flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-1 overflow-x-auto sheet-scroll min-w-0 py-0.5">
               {SALES_PERIODS.map((p) => (
                 <button
                   key={p.id}
                   type="button"
                   onClick={() => setSalesPeriod(p.id)}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer ${
+                  className={`px-3 py-1.5 min-h-[32px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     salesPeriod === p.id
                       ? 'bg-[#0d9488] text-white'
-                      : 'bg-slate-100 dark:bg-[#142033] text-slate-600 dark:text-slate-300'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-[#162337]'
                   }`}
                 >
                   {p.label}
                 </button>
               ))}
             </div>
-            <div className="flex items-baseline gap-1 pl-2 whitespace-nowrap tabular-nums shrink-0 text-xs">
-              <span className="font-bold text-[#0f766e] dark:text-[#2dd4bf]">
+            <div className="flex items-baseline gap-1.5 pl-3 border-l border-slate-200 dark:border-[#20304a] whitespace-nowrap tabular-nums shrink-0 text-xs">
+              <span className="hidden sm:inline text-slate-500 dark:text-slate-400">
+                Total:
+              </span>
+              <span className="font-bold text-[#0f766e] dark:text-[#2dd4bf] text-[13px]">
                 {formatMoney(periodStats.total, store.config.moneda)}
               </span>
               <span className="text-[11px] text-slate-500 dark:text-slate-400">

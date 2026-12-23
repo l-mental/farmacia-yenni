@@ -5,7 +5,6 @@ import {
   Box,
   CheckCircle2,
   Clock,
-  CreditCard,
   Droplets,
   GripVertical,
   Minus,
@@ -321,7 +320,6 @@ export const PosInvoiceView: React.FC<PosInvoiceViewProps> = ({
     icon: React.ComponentType<{ className?: string }>;
   }> = [
     { id: 'Efectivo', label: 'Efectivo', icon: Banknote },
-    { id: 'Tarjeta', label: 'Tarjeta', icon: CreditCard },
     { id: 'QR / Transferencia', label: 'QR / Transf.', icon: QrCode },
   ];
 
@@ -831,7 +829,7 @@ export const PosInvoiceView: React.FC<PosInvoiceViewProps> = ({
           </div>
 
           {/* Payment Method buttons */}
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-2 gap-2">
             {primaryPayments.map(({ id, label, icon: Icon }) => {
               const active = draft.formaPago === id;
               return (
@@ -841,13 +839,13 @@ export const PosInvoiceView: React.FC<PosInvoiceViewProps> = ({
                   onClick={() =>
                     onUpdateDraft((prev) => ({ ...prev, formaPago: id }))
                   }
-                  className={`flex items-center justify-center gap-1.5 py-2 px-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`flex items-center justify-center gap-1.5 py-2.5 px-3 min-h-[40px] rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                     active
                       ? 'bg-[#0d9488]/15 border-[#0d9488] text-[#0f766e] dark:text-[#2dd4bf]'
                       : 'bg-white dark:bg-[#131e30] border-slate-200 dark:border-[#24354f] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1b2940]'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <Icon className="w-4 h-4 shrink-0" />
                   <span className="truncate">{label}</span>
                 </button>
               );
@@ -1043,17 +1041,17 @@ export const PosInvoiceView: React.FC<PosInvoiceViewProps> = ({
               </div>
             </div>
 
-            <div className="px-5 py-3 border-t border-slate-200 dark:border-[#1e2d45] bg-slate-50 dark:bg-[#131e30] flex items-center justify-end gap-2">
+            <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-[#1e2d45] bg-slate-50 dark:bg-[#131e30] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setQuickModalOpen(false)}
-                className="px-4 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-[#2a3c58] cursor-pointer"
+                className="px-4 py-2 min-h-[40px] text-xs font-semibold rounded-lg border border-slate-300 dark:border-[#2a3c58] text-slate-700 dark:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-[#1b2940] cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 text-xs font-bold rounded-lg bg-[#0d9488] hover:bg-[#0f766e] text-white cursor-pointer"
+                className="px-4 py-2 min-h-[40px] text-xs font-bold rounded-lg bg-[#0d9488] hover:bg-[#0f766e] text-white cursor-pointer"
               >
                 Guardar y Agregar
               </button>
