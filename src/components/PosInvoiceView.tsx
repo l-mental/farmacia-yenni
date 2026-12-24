@@ -4,8 +4,10 @@ import {
   Banknote,
   Box,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Droplets,
+  Filter,
   GripVertical,
   Minus,
   PauseCircle,
@@ -154,8 +156,8 @@ export const PosInvoiceView: React.FC<PosInvoiceViewProps> = ({
     }
     const sorted = Array.from(counts.entries())
       .sort((a, b) => b[1] - a[1])
-      .map(([name]) => name);
-    return ['Todas', ...sorted];
+      .map(([name, count]) => ({ name, count }));
+    return [{ name: 'Todas', count: inventory.length }, ...sorted];
   }, [inventory]);
 
   const filteredProducts = useMemo(() => {
@@ -327,10 +329,10 @@ export const PosInvoiceView: React.FC<PosInvoiceViewProps> = ({
     <div className="flex flex-col lg:flex-row gap-4 h-full min-h-0 overflow-hidden">
       {/* Left / Center Catalog Panel */}
       <div className="flex-1 min-w-0 min-h-0 flex flex-col rounded-xl bg-white dark:bg-[#0c1422] border border-slate-200 dark:border-[#1c2b42] overflow-hidden">
-        {/* Search & Category Filter Header */}
-        <div className="p-3.5 sm:p-4 border-b border-slate-200 dark:border-[#1c2b42] space-y-3 shrink-0">
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
-            <div className="flex items-center gap-2.5 flex-1 min-w-[200px] bg-slate-100 dark:bg-[#131e30] border border-slate-200 dark:border-[#24354f] rounded-xl px-3.5 py-2.5 focus-within:border-[#0d9488] transition-colors">
+        {/* Search & Category Dropdown Header */}
+        <div className="p-3.5 sm:p-4 border-b border-slate-200 dark:border-[#1c2b42] shrink-0">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+            <div className="flex items-center gap-2.5 flex-1 min-w-0 bg-slate-100 dark:bg-[#131e30] border border-slate-200 dark:border-[#24354f] rounded-xl px-3.5 min-h-[42px] focus-within:border-[#0d9488] transition-colors">
               <Search className="w-4 h-4 text-slate-400 shrink-0" />
               <input
                 ref={searchInputRef}
@@ -338,13 +340,13 @@ export const PosInvoiceView: React.FC<PosInvoiceViewProps> = ({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Buscar producto, código o escanear barras (F2)..."
-                className="w-full text-sm bg-transparent text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
+                className="w-full py-2 text-sm bg-transparent text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
               />
               {search && (
                 <button
                   type="button"
                   onClick={() => setSearch('')}
-                  className="text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+                  className="text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer shrink-0"
                   aria-label="Limpiar búsqueda"
                 >
                   <X className="w-4 h-4" />
@@ -352,31 +354,34 @@ export const PosInvoiceView: React.FC<PosInvoiceViewProps> = ({
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setQuickModalOpen(true)}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[40px] rounded-xl text-xs font-bold text-white bg-[#0d9488] hover:bg-[#0f766e] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Plus className="w-4 h-4 shrink-0" />
-              Producto Rápido
-            </button>
-          </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="relative flex-1 sm:flex-none sm:w-52">
+                <Filter className="w-4 h-4 text-[#0d9488] dark:text-[#2dd4bf] pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  aria-label="Filtrar por categoría"
+                  className="w-full appearance-none pl-9 pr-8 py-2 min-h-[42px] rounded-xl text-xs font-semibold bg-slate-100 dark:bg-[#131e30] border border-slate-200 dark:border-[#24354f] text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#0d9488] transition-colors cursor-pointer"
+                >
+                  {categories.map((cat) => (
+                    <option key={cat.name} value={cat.name}>
+                      {cat.name} ({cat.count})
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-4 h-4 text-slate-400 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
+              </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto sheet-scroll pb-0.5">
-            {categories.map((cat) => (
               <button
-                key={cat}
                 type="button"
-                onClick={() => setCategory(cat)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  category === cat
-                    ? 'bg-[#0d9488] text-white'
-                    : 'bg-slate-100 dark:bg-[#142033] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#22344f] hover:bg-slate-200/70 dark:hover:bg-[#1c2b43]'
-                }`}
+                onClick={() => setQuickModalOpen(true)}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2 min-h-[42px] rounded-xl text-xs font-bold text-white bg-[#0d9488] hover:bg-[#0f766e] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                {cat}
+                <Plus className="w-4 h-4 shrink-0" />
+                <span className="hidden sm:inline">Producto Rápido</span>
+                <span className="sm:hidden">Rápido</span>
               </button>
-            ))}
+            </div>
           </div>
         </div>
 
